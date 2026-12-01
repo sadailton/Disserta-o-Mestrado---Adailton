@@ -1,5 +1,6 @@
 \documentclass[times,english,brazil,oneside, a4paper, fleqn]{ifes8}
 
+\usepackage{csquotes}
 \usepackage[utf8]{inputenc}
 \usepackage{lastpage}           % Usado pelo exemplo de ficha catalográfica
 % \usepackage[alf, abnt-thesis-year=both]{abntex2cite}
@@ -50,8 +51,16 @@
 \usepackage[bottom]{footmisc}
 \usepackage{tabularx}
 \usepackage{booktabs}
+\usepackage[portuguese, ruled, vlined, linesnumbered]{algorithm2e}
 
+\usepackage{tabularx}
+\usepackage{booktabs} % necessário para \toprule, \midrule e \bottomrule
 
+\usepackage{pifont}
+
+% Verde e vermelho com tonalidades sóbrias e acadêmicas (para impressão e tela):
+\newcommand{\cmark}{\textcolor{green!60!black}{\ding{51}}} % ou \checkmark
+\newcommand{\xmark}{\textcolor{red!70!black}{\ding{55}}}   % ou $\times$
 
 
 \definecolor{mygreen}{rgb}{0,0.6,0}
@@ -89,7 +98,7 @@
 %%% \begin{otherlanguage}{languageB}
 %%% ...
 %%% \end{otherlanguage}
-%\selectlanguage{brazil}
+%\selectlanguage{brazilian}
 
 \setlength{\abovecaptionskip}{5pt} % espaçamento antes da legenda de tabelas/figuras
 
@@ -319,14 +328,14 @@
 % ------------------------  PROPOSTA ------------------------
 % ---
 
-\include{tex/capitulos/cap3-draft}
+\include{tex/capitulos/Cap3-proposta}
 
 % ---
 % ------------------------ PROTÓTIPO ------------------
 % ---
 
-%\include{tex/capitulos/Cap4-prototipo}
-\include{tex/capitulos/cap4-draft}
+\include{tex/capitulos/Cap4-prototipos}
+
 % ---
 % ------------------------ AVALIAÇÃO E RESULTADOS ------------------
 % ---
@@ -339,7 +348,6 @@
 
 \include{tex/capitulos/Cap6-conclusao}
 
-\include{tex/capitulos/temp}
 
 % ---
 % ------------------------ Referências ------------------------
@@ -350,6 +358,7 @@
 
 \include{tex/apendiices/ap_ndices_c_digos_fonte_ebpf_xdp}
 
+%\include{tex/temp34}
 
 \printbibliography
 

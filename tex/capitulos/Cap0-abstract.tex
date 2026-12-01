@@ -1,5 +1,10 @@
 \begin{resumo}[ABSTRACT]
 \begin{otherlanguage*}{english}
-    Abstract of the work.
+
+The increasing heterogeneity of modern applications imposes stringent demands on transport networks, requiring high throughput and ultra-low latency over shared infrastructures. Network Slicing combined with Path-Aware Networking (PAN) partitions physical resources with explicit trajectory selection. However, traditional solutions overload the control plane by maintaining per-flow tables in core routers, whereas label-stacking protocols require hop-by-hop header rewriting. Although the PolKA protocol achieves a stateless core through polynomial arithmetic over $GF(2)$, it only selects the outgoing physical interface. Consequently, it fails to provide performance isolation when multiple slices share the same links. To address this challenge, this dissertation proposes and evaluates the \textbf{SPolKA} (\textit{Slice-aware Polynomial Key-based Architecture}). The framework enables network slicing and fine-grained Quality of Service (QoS) provisioning with a fully stateless core. At the ingress edge, a single fixed-length polynomial identifier encodes both the explicit path and the per-hop queuing policy. In core switches, a polynomial modulo operation in $GF(2)$ combined with bit-slicing simultaneously extracts the egress port and the service queue identifier. The architecture was evaluated across three complementary prototypes: (i) programmable Intel Tofino/freeRtr hardware on the national PORVIR testbed (100~Gbps); (ii) P4/BMv2 emulation coupled with a custom C++ Traffic Manager implementing Weighted Deficit Round-Robin (WDRR) scheduling; and (iii) a containerized topology (Containerlab) running eBPF/XDP with the native Linux Traffic Control (\textit{tc}) subsystem at 1~Gbps. Experimental results demonstrate strict bandwidth isolation, over 80\% reduction in average queuing delay for priority traffic under hybrid Strict Priority and WDRR (SP-WDRR) scheduling, and agile reconfiguration of routes and queuing policies through updates applied exclusively at the edge.
+
+\vspace{\onelineskip}
+\noindent
+\textbf{Keywords:} Network Slicing. Source Routing. Path-Aware Networking. Residue Number System. Quality of Service.
 \end{otherlanguage*}
 \end{resumo}

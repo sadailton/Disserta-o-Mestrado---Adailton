@@ -10,7 +10,7 @@ Este capítulo apresenta a avaliação experimental e a análise dos resultados 
 Para avaliar de forma abrangente a eficácia do isolamento de recursos, a previsibilidade de atraso e a agilidade na reconfiguração dinâmica das fatias de rede sem manutenção de estados no núcleo, os experimentos foram organizados em três frentes complementares:
 
 \begin{itemize}
-    \item \textbf{Protótipo 1 (\textit{Testbed} PORVIR -- Hardware Intel Tofino/freeRtr):} avalia o fatiamento baseado exclusivamente na seleção explícita de caminhos fim a fim no \polka\ original sobre enlaces físicos interestaduais de 10~Gbit/s;
+    \item \textbf{Protótipo 1 (\textit{Testbed} PORVIR -- Hardware Intel Tofino/freeRtr):} avalia o fatiamento baseado exclusivamente na seleção explícita de caminhos fim a fim no \polka\ original sobre enlaces físicos interestaduais de 100~Gbit/s;
     \item \textbf{Protótipo 2 (Emulação P4/BMv2 com \textit{Traffic Manager} WDRR):} valida o encapsulamento unificado de rota e fila (\routeID) do \nome\ em enlaces de 10~Mbit/s, verificando o isolamento ponderado de banda e a migração dinâmica de políticas em duas rodadas experimentais;
     \item \textbf{Protótipo 3 (Virtualização Containerlab com eBPF/XDP e Linux \texttt{tc}):} investiga o comportamento do \nome\ em enlaces de 1~Gbit/s sob cargas heterogêneas multiserviço (fluxos UDP sensíveis a atraso e fluxos TCP elásticos), comparando progressivamente os escalonadores FIFO, WDRR e SP-WDRR, bem como os algoritmos de controle de congestionamento CUBIC e BBR.
 \end{itemize}
@@ -21,7 +21,16 @@ Na geração de cargas de trabalho e instrumentação das medições, empregou-s
 \section{Protótipo 1 -- PolKA Original em Hardware Programável}
 \label{sec:res_prototipo1}
 
-O primeiro protótipo foi avaliado no \textit{testbed} nacional PORVIR~\cite{Nogueira2025}, composto por quatro nós implementados em comutadores programáveis Intel Tofino\textregistered\ gerenciados pelo plano de controle \texttt{freeRtr}\footnote{\url{http://www.freertr.org/}} (topologia ilustrada na Figura~\ref{fig:porvir_topo}). Para avaliar individualmente o desempenho das rotas disponíveis entre Vitória e São Paulo, foram provisionados três túneis \polka\ distintos: \texttt{VIX--RJ--SP}, \texttt{VIX--MG--SP} e \texttt{VIX--RJ--MG--SP}.
+O primeiro protótipo foi avaliado no \textit{testbed} nacional PORVIR~\cite{Nogueira2025}, composto por quatro nós implementados em comutadores programáveis Intel Tofino\textregistered\ gerenciados pelo plano de controle \texttt{freeRtr}\footnote{\url{http://www.freertr.org/}} (topologia ilustrada na Figura~\ref{fig:porvir_topo2}). Para avaliar individualmente o desempenho das rotas disponíveis entre Vitória e São Paulo, foram provisionados três túneis \polka\ distintos: \texttt{VIX--RJ--SP}, \texttt{VIX--MG--SP} e \texttt{VIX--RJ--MG--SP}.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Topologia interestadual do \textit{testbed} nacional PORVIR utilizada no Protótipo 1.}
+    \captionsetup{justification=centering}
+    \includegraphics[width=0.65\linewidth]{figuras/Porvir - Tabela e Topo.pdf}
+    \fonte{Elaborada pelo autor (2026).}
+    \label{fig:porvir_topo2}
+\end{figure}
 
 \subsection{Caracterização de Desempenho dos Caminhos}
 \label{subsec:porvir_caracterizacao}
@@ -29,19 +38,19 @@ O primeiro protótipo foi avaliado no \textit{testbed} nacional PORVIR~\cite{Nog
 Inicialmente, caracterizou-se o desempenho basal de cada rota em termos de latência média, vazão média e volume de retransmissões, conforme sintetizado na Tabela~\ref{tab:metricas_porvir}. As medições de tráfego TCP foram conduzidas via \texttt{iperf3} durante 60 minutos para cada caminho, com amostragens coletadas a cada 30 segundos, enquanto o RTT médio foi aferido por meio de sondas ICMP (\texttt{ping}) em intervalos de 1 segundo ao longo do mesmo período.
 
 \begin{table}[htbp]
-\centering
-\caption{Métricas de desempenho por caminho no \textit{testbed} PORVIR (Protótipo 1).}
-\label{tab:metricas_porvir}
-\begin{tabularx}{\textwidth}{Xccc}
-\toprule
-\textbf{Caminho} & \textbf{Latência média} & \textbf{Vazão média} & \textbf{Retransmissões (pacotes)} \\
-\midrule
-\texttt{VIX--RJ--SP}     & 13~ms & 38,610~Gbit/s & 998 \\
-\texttt{VIX--MG--SP}     & 17~ms & 0,829~Gbit/s  & 186.327 \\
-\texttt{VIX--RJ--MG--SP} & 26~ms & 0,787~Gbit/s  & 244.680 \\
-\bottomrule
-\end{tabularx}
-\fonte{Elaborado pelo autor (2026).}
+    \centering
+    \caption{Métricas de desempenho por caminho no \textit{testbed} PORVIR (Protótipo 1).}
+    \label{tab:metricas_porvir}
+    \begin{tabularx}{\textwidth}{Xccc}
+        \toprule
+        \textbf{Caminho} & \textbf{Latência média} & \textbf{Vazão média} & \textbf{Retransmissões (pacotes)} \\
+        \midrule
+        \texttt{VIX--RJ--SP}     & 13~ms & 38,610~Gbit/s & 998 \\
+        \texttt{VIX--MG--SP}     & 17~ms & 0,829~Gbit/s  & 186.327 \\
+        \texttt{VIX--RJ--MG--SP} & 26~ms & 0,787~Gbit/s  & 244.680 \\
+        \bottomrule
+    \end{tabularx}
+    \fonte{Elaborado pelo autor (2026).}
 \end{table}
 
 Os resultados evidenciam que o caminho principal \texttt{VIX--RJ--SP} apresenta desempenho substancialmente superior aos demais, registrando vazão média aproximadamente 46 vezes maior (38,610~Gbit/s), menor atraso médio (13~ms) e número reduzido de retransmissões (998 pacotes), ao passo que \texttt{VIX--MG--SP} e \texttt{VIX--RJ--MG--SP} atuam como rotas alternativas de menor capacidade.
@@ -66,13 +75,24 @@ A Figura~\ref{fig:porvir_vazao} apresenta a evolução temporal da vazão coleta
     \item \textbf{Fase de migração ($180 \le t \le 300\text{~s}$):} demonstrando o isolamento lógico e a adaptação dinâmica proporcionados pelo roteamento na origem, as fatias concorrentes são realocadas para rotas alternativas de menor capacidade sem necessidade de reconfiguração nos comutadores intermediários. O Fluxo~2 é migrado para o caminho \texttt{VIX--MG--SP} em $t = 180\text{~s}$, enquanto o Fluxo~3 é redirecionado para \texttt{VIX--RJ--MG--SP} em $t = 240\text{~s}$. Como resultado, a fatia prioritária do Fluxo~1 restabelece integralmente o uso da capacidade do enlace principal.
 \end{itemize}
 
-Apesar da eficácia demonstrada na seleção de rotas, o \polka\ original atua estritamente no nível de caminho, não oferecendo diferenciação por filas dentro de um mesmo enlace compartilhado --- limitação superada pela arquitetura \nome\ avaliada nos protótipos subsequentes.
+%Apesar da eficácia demonstrada na seleção de rotas, o \polka\ original atua estritamente no nível de caminho, não oferecendo diferenciação por filas dentro de um mesmo enlace compartilhado --- limitação superada pela arquitetura \nome\ avaliada nos protótipos subsequentes.
+
+Embora comutadores baseados no ASIC Intel Tofino® executem a aritmética em $GF(2)$ em taxa de linha via motores nativos de CRC-16 \cite{dominicini2021}, o plano de controle de produção \textit{freeRtr} do \textit{testbed} PORVIR suporta nativamente apenas os túneis do \textit{PolKA} tradicional, carecendo da extensão de cabeçalho e do \textit{bit-slicing} de filas demandados pelo \textit{SPolKA}. Como adaptar a árvore de protocolos do \textit{freeRtr} em produção exigiria modificações estruturais fora do escopo desta pesquisa, o Protótipo 1 concentrou-se na validação do roteamento na origem e do fatiamento por caminhos físicos disjuntos a 100~Gbit/s, delegando a comprovação arquitetural completa do \textit{SPolKA} — com isolamento conjunto de caminhos e filas — aos ambientes controlados dos Protótipos 2 (P4/BMv2 com WDRR) e 3 (eBPF/XDP com SP-WDRR no Linux).
 
 % ==============================================================================
 \section{Protótipo 2 -- SPolKA em Plano de Dados P4/BMv2}
 \label{sec:res_prototipo2}
 
 O segundo protótipo valida a arquitetura \nome\ em ambiente emulado (Mininet/BMv2) sobre a topologia da Figura~\ref{fig:topologia_polka}, na qual o identificador \routeID\ codifica simultaneamente a trajetória e a fila de escalonamento em cada salto. Conforme detalhado na Seção~\ref{sec:prototipo_bmv2}, cada interface de egresso dos roteadores de núcleo opera com enlaces de 10~Mbit/s e duas filas gerenciadas pelo \textit{Traffic Manager} customizado com algoritmo WDRR~\cite{Elbediwy2025}: a \textbf{Fila~1} (prioritária, com reserva de 70\% da banda) e a \textbf{Fila~2} (secundária, com reserva de 30\% da banda). Os fluxos de dados entre clientes ($H_i$) e servidores ($S_i$) foram gerados via \texttt{iperf3} utilizando o protocolo TCP em duas rodadas experimentais.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Topologia de rede emulada em Mininet/BMv2 para o Protótipo 2.}
+    \captionsetup{justification=centering}
+    \fbox{\includegraphics[width=0.75\linewidth]{figuras/topologia - SBRC WPEIF 2026_v4.pdf}}
+    \fonte{Elaborada pelo autor (2026).}
+    \label{fig:topologia_polka}
+\end{figure}
 
 \subsection{Primeira Rodada -- Reconfiguração Dinâmica de Políticas de Filas}
 \label{subsec:prot2_rodada1}
@@ -117,36 +137,58 @@ A dinâmica observada na Figura~\ref{fig:mininet_mudanca_caminho_fila} divide-se
 \section{Protótipo 3 -- SPolKA em eBPF/XDP sobre Contêineres}
 \label{sec:res_prototipo3}
 
-O terceiro protótipo avalia o desempenho do \nome\ diretamente no subsistema de rede do \textit{kernel} Linux (ambiente Containerlab, Figura~\ref{fig:topologia_ebpf}) em enlaces de 1~Gbit/s. Os ensaios submetem o caminho de menor latência ($C_1 \rightarrow C_2 \rightarrow C_4 \rightarrow C_6$, com RTT base de 5~ms) ao envio simultâneo de cinco fluxos concorrentes durante 300 segundos, contemplando duas classes UDP com taxa controlada (Classe~0: \textit{low\_latency} a 2,0~Mbit/s; Classe~1: \textit{critical\_signaling} a 0,3~Mbit/s) e três classes TCP elásticas (\textit{high\_throughput}, \textit{long\_living} e \textit{best\_effort}) parametrizadas conforme as Tabelas~\ref{tab:classes_servico} e~\ref{tab:filas_classe_servico}.
+O terceiro protótipo avalia o desempenho do \nome\ diretamente no subsistema de rede do \textit{kernel} Linux (ambiente Containerlab, Figura~\ref{fig:topologia_ebpf}) em enlaces de 1~Gbit/s. Os ensaios submetem o caminho de menor latência ($C_1 \rightarrow C_2 \rightarrow C_4 \rightarrow C_6$, com RTT base de 5~ms) ao envio simultâneo de cinco fluxos concorrentes durante 300 segundos, contemplando duas classes UDP com taxa controlada (Classe~0: \textit{low\_latency} a 2,0~Mbit/s; Classe~1: \textit{critical\_signaling} a 0,3~Mbit/s) e três classes TCP elásticas (\textit{high\_throughput}, \textit{long\_living} e \textit{best\_effort}) parametrizadas conforme as Tabelas~\ref{tab:classes_servico} e~\ref{tab:filas_classe_servico}. Para assegurar consistência visual e facilitar a comparação direta entre os quatro cenários avaliados, todas as figuras desta seção adotam uma padronização cromática única para fluxos e filas: \texttt{low\_latency} (classe~0 / fila~1) em vermelho, \texttt{critical\_signaling} (classe~1 / fila~2) em roxo, \texttt{high\_throughput} (classe~2 / fila~3) em verde, \texttt{long\_living} (classe~3 / fila~4) em azul e \texttt{best\_effort} (classe~6 / fila~7) em cinza.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Topologia de rede virtualizada em Containerlab/eBPF para o Protótipo 3.}
+    \captionsetup{justification=centering}
+    \includegraphics[width=0.85\linewidth]{figuras/fig_topologia_ebpf.pdf}
+    \fonte{Elaborada pelo autor (2026).}
+    \label{fig:topologia_ebpf}
+\end{figure}
 
 \subsection{Experimento 1 -- Tráfego sem Classificação de Prioridade (FIFO)}
 \label{subsec:exp1_fifo}
 
 Nesta primeira rodada de testes, avalia-se o comportamento base da rede operando sob uma disciplina de enfileiramento única do tipo \textit{First-In, First-Out} (FIFO), sem diferenciação ou isolamento entre as classes de serviço.
 
-Os fluxos do protocolo UDP (classes 0 e 1) preservaram integralmente as vazões injetadas, registrando 2,0~Mbit/s e 0,3~Mbit/s com perdas irrelevantes de 0,006\% e 0,002\%, respectivamente. Tal comportamento deve-se à natureza dessas fontes em malha aberta --- desprovidas de controle de congestionamento para desaceleração --- e ao fato de sua carga combinada (2,3~Mbit/s) corresponder a apenas 0,23\% da capacidade do enlace. Contudo, a manutenção da vazão não impediu a degradação da latência: o RTT dessas classes saltou do tempo de propagação base de 5~ms para uma média de 10,49~ms, atingindo picos de 27,9~ms devido ao atraso gerado pelo compartilhamento da fila com o tráfego TCP. Assim, no regime FIFO, a garantia da vazão da classe de baixa latência ocorre à custa de um aumento substancial no atraso.
+Os fluxos do protocolo UDP (classes 0 e 1) preservaram integralmente as vazões injetadas, registrando 2,0~Mbit/s e 0,3~Mbit/s com perdas irrelevantes de 0,006\% e 0,002\%, respectivamente. Tal comportamento deve-se à natureza dessas fontes em malha aberta --- desprovidas de controle de congestionamento para desaceleração --- e ao fato de sua carga combinada (2,3~Mbit/s) corresponder a apenas 0,23\% da capacidade do enlace. Contudo, a manutenção da vazão não impediu a degradação da latência: o RTT dessas classes saltou do tempo de propagação base de 5~ms para uma média de 10,49~ms, atingindo picos de 27,9~ms devido ao atraso gerado pelo compartilhamento da fila com o tráfego TCP (Figura~\ref{fig:exp1_fifo_latencia_udp}, painel (a)). Assim, no regime FIFO, a garantia da vazão da classe de baixa latência ocorre à custa de um aumento substancial no atraso.
 
-Por outro lado, as três correntes TCP, reguladas pelo mecanismo de controle de congestionamento CUBIC, responderam às perdas de pacotes (que somaram 19.300 retransmissões) ajustando suas janelas de congestionamento e dividindo de forma equilibrada a capacidade excedente do enlace: 302,2~Mbit/s, 292,5~Mbit/s e 297,9~Mbit/s (Figura~\ref{fig:exp1_fifo}, painel (a)). Isso representa uma variação inferior a 3\% na média do ensaio, embora seus perfis de vazão instantânea tenham apresentado flutuações e alternâncias no decorrer dos 300 segundos de execução. Cabe destacar que, apesar de pertencerem a categorias nominalmente distintas (\texttt{high\_throughput}, \texttt{long\_living} e \texttt{best\_effort}) e estarem associadas a filas separadas nas configurações, a ausência de uma política de escalonamento por classe invalida esses mapeamentos, impondo um tratamento uniforme a todas elas.
+Por outro lado, as três correntes TCP, reguladas pelo mecanismo de controle de congestionamento CUBIC, responderam às perdas de pacotes (que somaram 19.300 retransmissões ao longo da rodada; Figura~\ref{fig:exp1_fifo_vazao_retx}, painel (b)) ajustando suas janelas de congestionamento e dividindo de forma equilibrada a capacidade excedente do enlace: 302,2~Mbit/s, 292,5~Mbit/s e 297,9~Mbit/s (Figura~\ref{fig:exp1_fifo_vazao_retx}, painel (a)). Isso representa uma variação inferior a 3\% na média do ensaio, embora seus perfis de vazão instantânea tenham apresentado flutuações e alternâncias no decorrer dos 300 segundos de execução. Cabe destacar que, apesar de pertencerem a categorias nominalmente distintas (\texttt{high\_throughput}, \texttt{long\_living} e \texttt{best\_effort}) e estarem associadas a filas separadas nas configurações, a ausência de uma política de escalonamento por classe invalida esses mapeamentos, impondo um tratamento uniforme a todas elas.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=\textwidth]{figuras/exp1_fifo.png}
-    \caption{Séries temporais de vazão, \textit{jitter}, RTT e retransmissões no Experimento 1 (regime FIFO com CUBIC).}
-    \label{fig:exp1_fifo}
+    \caption{Séries temporais de vazão por classe (a) e retransmissões TCP (b) no Experimento 1 (regime FIFO com CUBIC).}
+    \label{fig:exp1_fifo_vazao_retx}
+    \includegraphics[width=\textwidth]{figuras/exp1_fifo_vazao_retx.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-O painel (b) da Figura~\ref{fig:exp1_fifo} apresenta o \textit{jitter} das duas classes UDP, registrando 0,935~ms para a classe 0 e 2,533~ms para a classe 1. Essa diferença não decorre de tratamento distinto no núcleo da rede --- visto que, sob FIFO, ambas compartilham a mesma fila ---, mas do próprio método de medição. O \textit{jitter}, conforme definido pela RFC~3550, é uma estatística diferencial calculada sobre pacotes consecutivos do fluxo medido, de modo que sua magnitude depende do intervalo entre esses pacotes. Enquanto a classe 0 emite 2.500 pacotes por segundo (espaçamento de 0,4~ms), a classe 1 emite 150 pacotes por segundo (espaçamento de 6,67~ms): pacotes muito próximos encontram a fila em estados correlacionados e produzem estimativas menores de \textit{jitter}, ainda que o atraso sofrido seja idêntico.
+O painel (b) da Figura~\ref{fig:exp1_fifo_latencia_udp} apresenta o \textit{jitter} das duas classes UDP, registrando 0,935~ms para a classe 0 e 2,533~ms para a classe 1. Essa diferença não decorre de tratamento distinto no núcleo da rede --- visto que, sob FIFO, ambas compartilham a mesma fila ---, mas do próprio método de medição. O \textit{jitter}, conforme definido pela RFC~3550, é uma estatística diferencial calculada sobre pacotes consecutivos do fluxo medido, de modo que sua magnitude depende do intervalo entre esses pacotes. Enquanto a classe 0 emite 2.500 pacotes por segundo (espaçamento de 0,4~ms), a classe 1 emite 150 pacotes por segundo (espaçamento de 6,67~ms): pacotes muito próximos encontram a fila em estados correlacionados e produzem estimativas menores de \textit{jitter}, ainda que o atraso sofrido seja idêntico.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=0.9\textwidth]{figuras/exp1_fifo_box.png}
-    \caption{Distribuição estatística (\textit{boxplot}) do RTT e \textit{jitter} por classe no Experimento 1 (FIFO).}
+    \caption{Séries temporais de RTT das sondas ICMP (a) e \textit{jitter} dos fluxos UDP (b) das classes prioritárias no Experimento 1 (FIFO).}
+    \label{fig:exp1_fifo_latencia_udp}
+    \includegraphics[width=\textwidth]{figuras/exp1_fifo_latencia_udp.pdf}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
+As sondas ICMP, que amostram ambos os caminhos na mesma cadência, confirmam essa equivalência: a variação média do RTT entre amostras consecutivas é de 2,445~ms para a classe 0 e 2,121~ms para a classe 1, com desvios-padrão de 2,97~ms e 2,76~ms, respectivamente. Medidos em igualdade de condições, os dois caminhos apresentam o mesmo comportamento de atraso, conforme também ilustrado na distribuição da Figura~\ref{fig:exp1_fifo_box} (medianas de RTT em 9,90~ms e 9,91~ms para as classes 0 e 1 no painel (a), e dispersão do \textit{jitter} no painel (b)). Conclui-se que, nesta rodada, os valores de \textit{jitter} devem ser interpretados como uma medida absoluta do custo do enfileiramento FIFO para cada fluxo, e não como base de comparação direta entre as classes.
+
+\begin{figure}[htbp]
+    \centering
+    \captionsetup{justification=centering}
+    \caption{Distribuição estatística (\textit{boxplot}) do RTT por classe (a) e do \textit{jitter} dos fluxos UDP (b) no Experimento 1 (FIFO).}
     \label{fig:exp1_fifo_box}
+    \includegraphics[width=\textwidth]{figuras/exp1_fifo_boxplot.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-As sondas ICMP, que amostram ambos os caminhos na mesma cadência, confirmam essa equivalência: a variação média do RTT entre amostras consecutivas é de 2,445~ms para a classe 0 e 2,121~ms para a classe 1, com desvios-padrão de 2,97~ms e 2,76~ms, respectivamente. Medidos em igualdade de condições, os dois caminhos apresentam o mesmo comportamento de atraso, conforme também ilustrado na distribuição da Figura~\ref{fig:exp1_fifo_box} (medianas de RTT em 9,90~ms e 9,91~ms para as classes 0 e 1). Conclui-se que, nesta rodada, os valores de \textit{jitter} devem ser interpretados como uma medida absoluta do custo do enfileiramento FIFO para cada fluxo, e não como base de comparação direta entre as classes.
+\FloatBarrier
 
 \subsection{Experimento 2 -- Tráfego com Filas de Garantia de Banda (WDRR)}
 \label{subsec:exp2_wdrr}
@@ -156,19 +198,41 @@ Com o objetivo de priorizar o tráfego e assegurar a reserva de banda direcionad
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=\textwidth]{figuras/exp1_wdrr_cubic.png}
-    \caption{Séries temporais de vazão, atraso, retransmissões e ocupação das filas DRR no Experimento 2 (WDRR com CUBIC).}
-    \label{fig:exp2_wdrr}
+    \caption{Séries temporais de vazão por classe (a) e retransmissões TCP (b) no Experimento 2 (WDRR com CUBIC).}
+    \label{fig:exp2_wdrr_vazao_retx}
+    \includegraphics[width=\textwidth]{figuras/exp2_wdrr_vazao_retx.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-A diferenciação entre os fluxos manifesta-se de imediato (Figura~\ref{fig:exp2_wdrr}, painel (a)). As três classes elásticas, antes indistinguíveis (302,2~Mbit/s, 292,5~Mbit/s e 297,9~Mbit/s), passam a registrar 505,8~Mbit/s, 284,1~Mbit/s e 85,6~Mbit/s, ordenadas proporcionalmente aos seus respectivos \textit{quanta}. Paralelamente, as classes prioritárias obtêm ganhos expressivos de latência: o RTT médio reduz-se de 10,486~ms para 7,497~ms na classe 0 e de 10,286~ms para 7,366~ms na classe 1. Isso equivale a comprimir o atraso de enfileiramento de 5,49~ms para 2,50~ms --- uma redução superior a 54\% ---, acompanhada pela queda do \textit{jitter} de 0,935~ms para 0,785~ms (classe 0) e de 2,533~ms para 1,939~ms (classe 1). O ônus dessa redistribuição recai sobre a classe \texttt{best\_effort}, que sofre uma retração de 71\% na vazão e tem seu RTT médio elevado de 11,913~ms para 15,462~ms.
+A diferenciação entre os fluxos manifesta-se de imediato na Figura~\ref{fig:exp2_wdrr_vazao_retx}. No painel (a), as três classes elásticas, antes indistinguíveis (302,2~Mbit/s, 292,5~Mbit/s e 297,9~Mbit/s), passam a registrar 505,8~Mbit/s, 284,1~Mbit/s e 85,6~Mbit/s, ordenadas proporcionalmente aos seus respectivos \textit{quanta}, enquanto o painel (b) registra 21.969 retransmissões TCP totais. Paralelamente, como mostra a Figura~\ref{fig:exp2_wdrr_latencia_udp}, as classes prioritárias obtêm ganhos expressivos de latência: o RTT médio reduz-se de 10,486~ms para 7,497~ms na classe 0 e de 10,286~ms para 7,366~ms na classe 1 (painel (a)). Isso equivale a comprimir o atraso de enfileiramento de 5,49~ms para 2,50~ms --- uma redução superior a 54\% ---, acompanhada pela queda do \textit{jitter} de 0,935~ms para 0,785~ms (classe 0) e de 2,533~ms para 1,939~ms (classe 1), conforme o painel (b). O ônus dessa redistribuição recai sobre a classe \texttt{best\_effort}, que sofre uma retração de 71\% na vazão e tem seu RTT médio elevado de 11,913~ms para 15,462~ms.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=0.9\textwidth]{figuras/exp1_wdrr_cubic_box.png}
-    \caption{Distribuição estatística (\textit{boxplot}) do RTT e \textit{jitter} por classe no Experimento 2 (WDRR).}
+    \caption{Séries temporais de RTT das sondas ICMP (a) e \textit{jitter} dos fluxos UDP (b) das classes prioritárias no Experimento 2 (WDRR).}
+    \label{fig:exp2_wdrr_latencia_udp}
+    \includegraphics[width=\textwidth]{figuras/exp2_wdrr_latencia_udp.pdf}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
+A inspeção das disciplinas de enfileiramento no subsistema \texttt{tc} confirma o isolamento por classe dentro do plano de dados sem estado (Figura~\ref{fig:exp2_wdrr_filas}). No painel (a), observa-se que o \textit{backlog} acumulado no ponto de gargalo (\texttt{C2:eth2}) mantém as filas prioritárias~1 e~2 permanentemente abaixo de 2~KiB, ao passo que as classes elásticas (filas~3, 4 e~7) absorvem a formação de fila decorrente da disputa por banda. No painel (b), a contagem salto a salto demonstra que a decodificação aritmética do \nome\ preserva integralmente o mapeamento das cinco filas ativas ao longo de todos os saltos do núcleo (\texttt{C1:eth2}, \texttt{C2:eth2} e \texttt{C4:eth1}) e segrega corretamente os fluxos nas interfaces de egresso em direção aos respectivos servidores (\texttt{C6:eth4} para \texttt{s1}, \texttt{C6:eth5} para \texttt{s2} e \texttt{C6:eth6} para \texttt{s3}).
+
+\begin{figure}[htbp]
+    \centering
+    \captionsetup{justification=centering}
+    \caption{Comportamento das filas DRR no Experimento 2 (WDRR): ocupação no gargalo \texttt{C2:eth2} (a) e volume de pacotes encaminhados salto a salto (b).}
+    \label{fig:exp2_wdrr_filas}
+    \includegraphics[width=\textwidth]{figuras/exp2_wdrr_filas.pdf}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \captionsetup{justification=centering}
+    \caption{Distribuição estatística (\textit{boxplot}) do RTT por classe (a) e do \textit{jitter} dos fluxos UDP (b) no Experimento 2 (WDRR).}
     \label{fig:exp2_wdrr_box}
+    \includegraphics[width=\textwidth]{figuras/exp2_wdrr_boxplot.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
 A Tabela~\ref{tab:comparacao_fifo_wdrr} sintetiza os resultados comparativos entre os escalonadores FIFO e WDRR, enquanto a Figura~\ref{fig:exp2_wdrr_box} evidencia a redução das medianas de RTT das classes prioritárias para 6,27~ms e 6,29~ms.
@@ -194,6 +258,8 @@ Retransmissões TCP            & 19.300       & 21.969       & $+14\%$ \\
 \fonte{Elaborado pelo autor (2026).}
 \end{table}
 
+\FloatBarrier
+
 \subsection{Experimento 3 -- Tráfego com Filas de Garantia de Latência e Banda (SP-WDRR)}
 \label{subsec:exp3_sp_wdrr}
 
@@ -202,53 +268,77 @@ Visando atender rigorosamente às classes de serviço sensíveis ao atraso, este
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=\textwidth]{figuras/exp1_sp-wdrr_cubic.png}
-    \caption{Séries temporais de vazão, atraso, retransmissões e ocupação de filas no Experimento 3 (SP-WDRR com CUBIC).}
-    \label{fig:exp3_sp_wdrr}
+    \caption{Séries temporais de RTT das sondas ICMP (a) e \textit{jitter} dos fluxos UDP (b) das classes prioritárias no Experimento 3 (SP-WDRR com CUBIC).}
+    \label{fig:exp3_sp_wdrr_latencia_udp}
+    \includegraphics[width=\textwidth]{figuras/exp3_sp_wdrr_cubic_latencia_udp.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-Os benefícios concentram-se integralmente nas classes prioritárias (Figura~\ref{fig:exp3_sp_wdrr}, painel (b)). O RTT médio decresce de 7,497~ms para 6,054~ms na classe 0 e de 7,366~ms para 5,925~ms na classe 1. Subtraindo-se o tempo de propagação base de 5~ms, observa-se que o atraso de enfileiramento encolhe de 2,50~ms para 1,05~ms (classe 0) e de 2,37~ms para 0,93~ms (classe 1), representando retrações de 81\% e 82\% em comparação ao regime FIFO. Contudo, o aspecto mais significativo reside no comportamento da cauda da distribuição (Figura~\ref{fig:exp3_sp_wdrr_box}): sob o esquema WDRR puro, o RTT máximo da classe 0 havia sofrido degradação em relação ao FIFO (subindo de 27,9~ms para 31,9~ms); com a adoção da prioridade estrita, esse indicador recua para 20,7~ms, enquanto o 95º percentil diminui de 14,0~ms para 9,4~ms (com medianas de 5,29~ms e 5,27~ms). Dessa forma, a previsibilidade observada na média passa a ser assegurada também nos cenários de pior caso --- fator determinante para aplicações críticas de baixa latência.
+Os benefícios concentram-se integralmente nas classes prioritárias (Figura~\ref{fig:exp3_sp_wdrr_latencia_udp}, painéis (a) e (b)). O RTT médio decresce de 7,497~ms para 6,054~ms na classe 0 e de 7,366~ms para 5,925~ms na classe 1. Subtraindo-se o tempo de propagação base de 5~ms, observa-se que o atraso de enfileiramento encolhe de 2,50~ms para 1,05~ms (classe 0) e de 2,37~ms para 0,93~ms (classe 1), representando retrações de 81\% e 82\% em comparação ao regime FIFO. Contudo, o aspecto mais significativo reside no comportamento da cauda da distribuição (Figura~\ref{fig:exp3_sp_wdrr_box}): sob o esquema WDRR puro, o RTT máximo da classe 0 havia sofrido degradação em relação ao FIFO (subindo de 27,9~ms para 31,9~ms); com a adoção da prioridade estrita, esse indicador recua para 20,7~ms, enquanto o 95º percentil diminui de 14,0~ms para 9,4~ms (com medianas de 5,29~ms e 5,27~ms). Dessa forma, a previsibilidade observada na média passa a ser assegurada também nos cenários de pior caso --- fator determinante para aplicações críticas de baixa latência.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=0.9\textwidth]{figuras/exp1_sp-wdrr_cubic_box.png}
-    \caption{Distribuição estatística (\textit{boxplot}) do RTT e \textit{jitter} por classe no Experimento 3 (SP-WDRR com CUBIC).}
+    \caption{Distribuição estatística (\textit{boxplot}) do RTT por classe (a) e do \textit{jitter} dos fluxos UDP (b) no Experimento 3 (SP-WDRR com CUBIC).}
     \label{fig:exp3_sp_wdrr_box}
+    \includegraphics[width=\textwidth]{figuras/exp3_sp_wdrr_cubic_boxplot.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-Em contrapartida, o impacto sobre as classes elásticas mostra-se marginal. Como as classes promovidas possuem banda estritamente limitada por contrato (2,0~Mbit/s e 0,3~Mbit/s, totalizando apenas 0,23\% da capacidade do enlace), seu atendimento prioritário consome uma fração mínima dos recursos. Essa delimitação viabiliza o uso seguro da prioridade estrita, mitigando o risco de inanição (\textit{starvation}) tipicamente associado a fluxos privilegiados sem restrição de taxa. Consequentemente, a classe \texttt{high\_throughput} preserva seus 505,8~Mbit/s, enquanto \texttt{long\_living} e \texttt{best\_effort} sofrem reduções pontuais de 1,3\% (para 280,5~Mbit/s) e 6,5\% (para 80,1~Mbit/s), respectivamente. No agregado, a vazão conjunta das três classes recua apenas 1,0\%, passando de 875,5~Mbit/s para 866,4~Mbit/s.
+Em contrapartida, o impacto sobre as classes elásticas mostra-se marginal (Figura~\ref{fig:exp3_sp_wdrr_vazao_retx}, painéis (a) e (b)). Como as classes promovidas possuem banda estritamente limitada por contrato (2,0~Mbit/s e 0,3~Mbit/s, totalizando apenas 0,23\% da capacidade do enlace), seu atendimento prioritário consome uma fração mínima dos recursos. Essa delimitação viabiliza o uso seguro da prioridade estrita, mitigando o risco de inanição (\textit{starvation}) tipicamente associado a fluxos privilegiados sem restrição de taxa. Consequentemente, a classe \texttt{high\_throughput} preserva seus 505,8~Mbit/s, enquanto \texttt{long\_living} e \texttt{best\_effort} sofrem reduções pontuais de 1,3\% (para 280,5~Mbit/s) e 6,5\% (para 80,1~Mbit/s), respectivamente, totalizando 24.482 retransmissões TCP no painel (b). No agregado, a vazão conjunta das três classes recua apenas 1,0\%, passando de 875,5~Mbit/s para 866,4~Mbit/s.
+
+\begin{figure}[htbp]
+    \centering
+    \captionsetup{justification=centering}
+    \caption{Séries temporais de vazão por classe (a) e retransmissões TCP (b) no Experimento 3 (SP-WDRR com CUBIC).}
+    \label{fig:exp3_sp_wdrr_vazao_retx}
+    \includegraphics[width=\textwidth]{figuras/exp3_sp_wdrr_cubic_vazao_retx.pdf}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
+\FloatBarrier
 
 \subsection{Experimento 4 -- Impacto do Controle de Congestionamento BBR sob SP-WDRR}
 \label{subsec:exp4_bbr}
 
 Este experimento avalia o desempenho do algoritmo de controle de congestionamento BBR (\textit{Bottleneck Bandwidth and Round-trip propagation time}) em comparação ao CUBIC, replicando integralmente a topologia e a disciplina de filas SP-WDRR do Experimento~3.
 
-\paragraph{Fundamentação dos algoritmos avaliados}
+\subsubsection{Fundamentação dos algoritmos avaliados}
 O algoritmo CUBIC, baseado em perda, incrementa a janela de congestionamento por meio de uma função cúbica até detectar o descarte de pacotes, momento em que aplica uma redução multiplicativa. Por depender do esgotamento do \textit{buffer} para identificar o congestionamento, o CUBIC tende a saturar as filas antes de reduzir a taxa de transmissão, gerando oscilações periódicas (padrão dente de serra) e acúmulo de atraso. Em contrapartida, o BBR, baseado em modelo, estima continuamente a largura de banda máxima do gargalo (\textit{BtlBw}) e o menor RTT de propagação (\textit{RTprop}). Em vez de reagir a perdas, o BBR ajusta a cadência de envio para manter o volume de dados em trânsito próximo ao produto banda-atraso (BDP), realizando sondagens periódicas de banda (ciclo de ganho) e reduções temporárias de taxa para recalibrar o RTT mínimo (\textit{ProbeRTT}). Enquanto o CUBIC utiliza a ocupação do \textit{buffer} como sinal de controle, o BBR busca operar no ponto ótimo da curva vazão-atraso, minimizando o enfileiramento.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=\textwidth]{figuras/exp1_sp-wdrr_bbr.png}
-    \caption{Séries temporais de vazão, atraso, retransmissões e ocupação de filas no Experimento 4 (SP-WDRR com BBRv1).}
-    \label{fig:exp4_bbr}
+    \caption{Séries temporais de vazão por classe (a) e retransmissões TCP (b) no Experimento 4 (SP-WDRR com BBRv1).}
+    \label{fig:exp4_bbr_vazao_retx}
+    \includegraphics[width=\textwidth]{figuras/exp4_sp_wdrr_bbr_vazao_retx.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-\paragraph{Análise dos resultados}
-Substituindo o CUBIC pelo BBR\footnote{Embora o protocolo BBR já se encontre em sua terceira revisão (rascunho IETF em \url{https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/}), esta avaliação emprega a versão 1 (BBRv1), por ser a implementação nativamente disponível e consolidada no kernel Linux~6.8 utilizado no ambiente experimental.} nos três fluxos TCP nesta rodada, a assinatura característica do algoritmo manifesta-se prontamente no painel (a) da Figura~\ref{fig:exp4_bbr}: em vez de oscilarem e alternarem posições --- comportamento típico do CUBIC ---, as vazões estabilizam-se em torno de patamares bem definidos. Essa estabilidade decorre da cadência controlada de transmissão (\textit{pacing}), que evita o ciclo contínuo de preenchimento e esvaziamento dos \textit{buffers}.
+\subsubsection{Análise dos resultados}
+Substituindo o CUBIC pelo BBR\footnote{Embora o protocolo BBR já se encontre em sua terceira revisão (rascunho IETF em \url{https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/}), esta avaliação emprega a versão 1 (BBRv1), por ser a implementação nativamente disponível e consolidada no kernel Linux~6.8 utilizado no ambiente experimental.} nos três fluxos TCP nesta rodada, a assinatura característica do algoritmo manifesta-se prontamente no painel (a) da Figura~\ref{fig:exp4_bbr_vazao_retx}: em vez de oscilarem e alternarem posições --- comportamento típico do CUBIC ---, as vazões estabilizam-se em torno de patamares bem definidos. Essa estabilidade decorre da cadência controlada de transmissão (\textit{pacing}), que evita o ciclo contínuo de preenchimento e esvaziamento dos \textit{buffers}.
 
 \begin{figure}[htbp]
     \centering
     \captionsetup{justification=centering}
-    \includegraphics[width=0.9\textwidth]{figuras/exp1_sp-wdrr_bbr_box.png}
-    \caption{Distribuição estatística (\textit{boxplot}) do RTT e \textit{jitter} por classe no Experimento 4 (SP-WDRR com BBRv1).}
+    \caption{Séries temporais de RTT das sondas ICMP (a) e \textit{jitter} dos fluxos UDP (b) das classes prioritárias no Experimento 4 (SP-WDRR com BBRv1).}
+    \label{fig:exp4_bbr_latencia_udp}
+    \includegraphics[width=\textwidth]{figuras/exp4_sp_wdrr_bbr_latencia_udp.pdf}
+    \fonte{Elaborado pelo autor (2026).}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \captionsetup{justification=centering}
+    \caption{Distribuição estatística (\textit{boxplot}) do RTT por classe (a) e do \textit{jitter} dos fluxos UDP (b) no Experimento 4 (SP-WDRR com BBRv1).}
     \label{fig:exp4_bbr_box}
+    \includegraphics[width=\textwidth]{figuras/exp4_sp_wdrr_bbr_boxplot.pdf}
+    \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
 Com essa alteração, a vazão agregada atingiu 890,6~Mbit/s, ante os 866,4~Mbit/s registrados com CUBIC ($+2,8\%$). Paralelamente, observou-se redução do RTT médio em todos os fluxos TCP: a classe \texttt{high\_throughput} caiu de 11,20~ms para 10,32~ms; a \texttt{long\_living}, de 12,12~ms para 10,88~ms; e a \texttt{best\_effort}, de 14,21~ms para 13,62~ms. Esse ganho de vazão concentrou-se na classe com maior \textit{quantum}, cuja taxa subiu de 505,8~Mbit/s para 564,6~Mbit/s ($+11,6\%$), enquanto as duas outras classes apresentaram retrações de aproximadamente 9\% cada.
 
-Por outro lado, houve um acréscimo expressivo de 159\% nas retransmissões TCP, que subiram de 24.482 para 63.403 pacotes, com a classe \texttt{high\_throughput} respondendo por 49.350 desse total (0,34\% dos segmentos transmitidos). Esse fenômeno é condizente com as premissas do BBRv1, que não toma descartes como indicativo direto de congestionamento, preservando a vazão estimada. Por fim, as classes prioritárias sustentaram o patamar mínimo de latência da rota --- com RTT médio de 5,96~ms em ambas, 95º percentil de 8,70~ms e 8,80~ms (Figura~\ref{fig:exp4_bbr_box}) e \textit{jitter} inferior ao obtido com CUBIC (0,789~ms e 1,439~ms) ---, embora a taxa de perda na classe 0 tenha se elevado de 0,011\% para 0,100\%. A Tabela~\ref{tab:comparacao_cubic_bbr} consolida a comparação direta entre os dois algoritmos de controle de congestionamento sob o regime SP-WDRR.
+Por outro lado, houve um acréscimo expressivo de 159\% nas retransmissões TCP, que subiram de 24.482 para 63.403 pacotes, com a classe \texttt{high\_throughput} respondendo por 49.350 desse total (0,34\% dos segmentos transmitidos), conforme evidenciado no painel (b) da Figura~\ref{fig:exp4_bbr_vazao_retx}. Esse fenômeno é condizente com as premissas do BBRv1, que não toma descartes como indicativo direto de congestionamento, preservando a vazão estimada. Por fim, as classes prioritárias sustentaram o patamar mínimo de latência da rota --- com RTT médio de 5,96~ms em ambas, 95º percentil de 8,70~ms e 8,80~ms e \textit{jitter} inferior ao obtido com CUBIC (0,789~ms e 1,439~ms), conforme as Figuras~\ref{fig:exp4_bbr_latencia_udp} e~\ref{fig:exp4_bbr_box} ---, embora a taxa de perda na classe 0 tenha se elevado de 0,011\% para 0,100\%. A Tabela~\ref{tab:comparacao_cubic_bbr} consolida a comparação direta entre os dois algoritmos de controle de congestionamento sob o regime SP-WDRR.
 
 \begin{table}[htbp]
 \centering
@@ -271,6 +361,8 @@ Taxa de perda Classe 0            & 0,011\%      & 0,100\%      & Aumento de $9\
 \end{tabularx}
 \fonte{Elaborado pelo autor (2026).}
 \end{table}
+
+\FloatBarrier
 
 % ==============================================================================
 \section{Síntese e Discussão dos Resultados}

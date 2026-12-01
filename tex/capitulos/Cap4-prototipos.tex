@@ -1,0 +1,261 @@
+\chapter{PROTÓTIPOS}
+\label{chap:prototipos}
+
+Neste capítulo, apresentam-se os três protótipos experimentais desenvolvidos para viabilizar o fatiamento de redes (\textit{network slicing}) e o provisionamento granular de Qualidade de Serviço (QoS) em Redes Cientes de Caminho. A implementação adota uma estratégia metodológica incremental, concebida para balancear fidelidade de \textit{hardware}, flexibilidade de programação do plano de dados e capacidade de avaliação sob tráfego em escala real. Para estruturar essa validação, o capítulo organiza-se da seguinte forma: inicialmente, a Seção~\ref{sec:tecnologias_prototipacao} contextualiza as tecnologias e plataformas empregadas na prototipagem (Intel Tofino, BMv2 e Containerlab). Em seguida, as Seções~\ref{sec:prototipo_porvir}, \ref{sec:prototipo_bmv2} e \ref{sec:prototipo_containerlab} detalham, respectivamente, a concepção e a implementação do Protótipo~1 (\textit{PolKA} em \textit{hardware} comercial com isolamento por caminhos disjuntos), do Protótipo~2 (\textit{SPolKA} em P4/BMv2 com fatiamento de filas via WDRR) e do Protótipo~3 (\textit{SPolKA} em eBPF/XDP sobre contêineres com escalonamento SP-WDRR). Por fim, a Seção~\ref{sec:sintese_prototipos} sintetiza e contrasta as características técnicas das três implementações.
+
+\section{Tecnologias e Ferramentas de Prototipação}
+\label{sec:tecnologias_prototipacao}
+
+A avaliação empírica do fatiamento de redes e do roteamento na origem sob a arquitetura \textit{SPolKA} exigiu uma abordagem metodológica incremental, delimitada pelas características e restrições de cada ecossistema. Como nenhum ambiente isolado reunia simultaneamente fidelidade de \textit{hardware} em alta velocidade, flexibilidade irrestrita para alteração de planos de controle e capacidade de emulação sob taxas de gigabit, empregaram-se três tecnologias complementares:
+
+\subsection{Switches Programáveis Intel Tofino e RARE/freeRtr}
+\label{subsec:tec_tofino}
+Os comutadores programáveis baseados no circuito integrado de aplicação específica (ASIC) Intel Tofino representam o estado da arte na arquitetura PISA (\textit{Protocol Independent Switch Architecture}). Capazes de processar pacotes em taxas agregadas de múltiplos terabits por segundo em um único ciclo de \textit{clock}, esses dispositivos viabilizam a compilação de programas P4 diretamente no silício. Neste trabalho, o ecossistema Tofino foi acessado por meio do \textit{testbed} nacional PORVIR-5G (enlaces de 100~Gbit/s), operando sob o plano de controle de código aberto \textit{freeRtr} (projeto RARE/GÉANT). Essa plataforma foi empregada no Protótipo~1 para demonstrar a viabilidade das primitivas de álgebra polinomial em $\text{GF}(2)$ e o isolamento de fatias por meio de caminhos físicos disjuntos em hardware comercial de produção.
+
+\subsection{Ambiente Comportamental BMv2 e Mininet}
+\label{subsec:tec_bmv2}
+O BMv2 (\textit{Behavioral Model version 2}) é o comutador de software oficial mantido pelo consórcio P4.org para depuração, teste e validação algorítmica de programas escritos em P4-14 e P4-16. Executando em conjunto com o emulador Mininet, o alvo \texttt{simple\_switch} permite instanciar topologias virtuais complexas sobre enlaces virtuais controlados por tráfego. No âmbito desta dissertação, o BMv2 atuou como a plataforma de prototipagem funcional rápida do Protótipo~2. Sua flexibilidade possibilitou comprovar a codificação conjunta de porta e fila no cabeçalho imutável, além de viabilizar a extensão de seu código-fonte em C++ com um Gerenciador de Tráfego (\textit{Traffic Manager}) customizado com escalonamento WDRR, superando a rigidez do escalonador estrito nativo do modelo comportamental.
+
+\subsection{Orquestração em Containerlab e Subsistema de Rede Linux}
+\label{subsec:tec_containerlab}
+O \textit{Containerlab} é uma ferramenta moderna de código aberto voltada à orquestração de laboratórios e topologias de rede sobre contêineres Docker/Linux. Ao contrário das máquinas virtuais pesadas ou dos simuladores em espaço de usuário, o Containerlab instancia nós isolados por \textit{namespaces} interconectados por pares de interfaces virtuais (\textit{veth}), proporcionando mínimo consumo de memória e sobrecarga de CPU desprezível. Essa plataforma constituiu o alicerce do Protótipo~3, permitindo avaliar o \textit{SPolKA} a taxas de 1~Gbit/s com planos de dados programados em eBPF/XDP. A execução em contêineres garantiu a integração transparente com o subsistema nativo de controle de tráfego (\textit{Traffic Control} -- \texttt{tc}) do \textit{kernel} Linux e a submissão da rede a fluxos TCP/UDP concorrentes reais sob os algoritmos CUBIC e BBR, sem as restrições de vazão inerentes aos processos em espaço de usuário do BMv2.
+
+%\vspace{0.5em}
+Compreendidas as características e o papel de cada ferramenta de suporte, as seções seguintes detalham a topologia, a pilha de protocolos e a implementação prática de cada um dos três protótipos experimentais concebidos nesta pesquisa.
+
+%Neste capítulo, apresentam-se os três protótipos experimentais desenvolvidos para viabilizar o fatiamento de rede (\textit{network slicing}) e o provisionamento de Qualidade de Serviço (QoS) em redes cientes de caminho por meio do sistema de numeração de resíduos (RNS, do inglês \textit{Residue Number System}). A construção segue uma estratégia incremental de validação arquitetural, cobrindo distintos níveis de fidelidade de hardware, flexibilidade de programação e desempenho de encaminhamento:
+
+%\begin{enumerate}
+ %   \item \textbf{Protótipo 1 -- Hardware programável (Tofino/freeRtr):} infraestrutura física interestadual com enlaces de 100~Gbps e \textit{switches} Intel Tofino\textregistered, operando sob o \textit{framework} de controle freeRtr\footnote{\url{http://www.freertr.org/}}, concebida para validar o fatiamento estritamente por meio da seleção explícita de caminhos fim a fim no PolKA original;
+ %   \item \textbf{Protótipo 2 -- Ambiente comportamental P4 (BMv2/Mininet):} implementação em software voltada à validação das extensões da arquitetura \nome, elevando a granularidade do fatiamento ao codificar simultaneamente a rota e a fila de escalonamento em um único rótulo, acoplada a um \textit{Traffic Manager} customizado em C++ com escalonamento ponderado (\textit{Weighted Deficit Round-Robin} -- WDRR);
+ %   \item \textbf{Protótipo 3 -- Infraestrutura virtualizada em contêineres (Containerlab/eBPF):} topologia orquestrada via Containerlab sobre contêineres Ubuntu 24.04, empregando programas eBPF/XDP no plano de dados para realizar a classificação, o encapsulamento e o encaminhamento em alta velocidade integrados ao subsistema nativo de controle de tráfego (\texttt{tc}) do \textit{kernel} Linux.
+%\end{enumerate}
+
+% A coexistência dessas três frentes de prototipação fundamenta-se nas características e limitações de cada ecossistema. As operações aritméticas de plano de dados introduzidas pelo \nome\ preservam a mesma base algébrica do PolKA tradicional, cuja viabilidade em taxa de linha já foi demonstrada em comutadores Intel Tofino por \textcite{dominicini2021}. Contudo, como o plano de controle freeRtr para implantação em \textit{switches} Intel Tofino ainda não contempla nativamente as extensões de cabeçalho e o fatiamento de bits (\textit{bit-slicing}) para seleção de fila do \nome, desenvolveu-se o segundo protótipo no ambiente comportamental P4/BMv2 sobre o emulador Mininet, seguido pela implementação nativa em eBPF/XDP no Containerlab para avaliação em ambiente baseado em sistema operacional Linux com maior desempenho.
+
+%A coexistência dessas três frentes de prototipação decorre de uma estratégia metodológica incremental, delimitada pelas características de cada ecossistema. De um lado, as operações de plano de dados do \nome baseiam-se na álgebra polinomial em $GF(2)$, cuja execução em taxa de linha a 100~Gbit/s foi amplamente comprovada em hardware Intel Tofino por \textcite{dominicini2021}. No entanto, a ausência de suporte nativo no plano de controle \textit{freeRtr} às extensões de cabeçalho e de fila do \nome\ motivou o desenvolvimento do segundo protótipo em P4/BMv2, permitindo comprovar a viabilidade funcional do fatiamento conjunto de rota e QoS com escalonador WDRR. 
+
+%Finalmente, para superar as limitações de escalabilidade e vazão do BMv2, cujos processos em espaço do usuário restringem a emulação a enlaces de 10~Mbit/s, concebeu-se o terceiro protótipo baseado em eBPF/XDP no Containerlab. Essa abordagem permitiu avaliar a arquitetura em escala de alto desempenho (1~Gbit/s), explorando a compilação JIT no \textit{kernel} Linux e a integração com o subsistema nativo \textit{Traffic Control} (\texttt{tc}) sob cargas reais e heterogêneas de tráfego.
+
+
+%Nos protótipos do \nome, a borda de ingresso classifica o tráfego entrante a partir de identificadores do cabeçalho (como o campo DSCP do modelo DiffServ ou demais metadados de fluxo) para mapear rotas e classes de serviço em um único rótulo \routeID de 20~bytes (dimensionado para um diâmetro máximo de 10 saltos com polinômios geradores de 16~bits). No núcleo, a decodificação sem estado explora primitivas nativas de CRC-16 (em P4) ou cálculo polinomial otimizado em eBPF/XDP para extrair o identificador da porta física de saída (\portID) e o identificador da fila de serviço (\qID\ de 3~bits, endereçando até 8 filas por interface).
+
+%Nas seções seguintes, detalham-se a topologia, os componentes de software e hardware, a pilha de protocolos e a parametrização de filas de cada protótipo desenvolvido.
+
+% ==============================================================================
+\section{Protótipo 1 -- PolKA Original em Hardware Programável (Tofino/freeRtr)}
+\label{sec:prototipo_porvir}
+
+O primeiro protótipo foi implantado sobre a infraestrutura experimental nacional do projeto PORVIR \cite{Nogueira2025}, cuja topologia física interconecta quatro pontos de presença interestaduais --- Vitória (VIX), Belo Horizonte (MG), Rio de Janeiro (RJ) e São Paulo (SP) --- por meio de enlaces ópticos de 100~Gbps e comutadores programáveis baseados em ASIC Intel Tofino\textregistered, ilustrados na Figura~\ref{fig:porvir_topo}.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Topologia interestadual do \textit{testbed} nacional PORVIR utilizada no Protótipo 1.}
+    \captionsetup{justification=centering}
+    \includegraphics[width=0.65\linewidth]{figuras/porvir_topologia.pdf}
+    \fonte{Elaborada pelo autor (2026).}
+    \label{fig:porvir_topo}
+\end{figure}
+
+Nesse ambiente, o plano de controle é gerenciado pelo \textit{framework} freeRtr, responsável pela descoberta da topologia, pela atribuição dos identificadores polinomiais (\nodeIDs) a cada comutador de núcleo e pelo cálculo dos rótulos de roteamento na origem via Teorema Chinês dos Restos (CRT). Para possibilitar o isolamento de tráfego por meio da seleção explícita de caminhos fim a fim, foram provisionados três túneis PolKA distintos entre as bordas de Vitória e São Paulo:
+\begin{itemize}
+    \item \textbf{Caminho principal (VIX--RJ--SP):} rota de menor número de saltos e maior capacidade nominal, destinada às fatias de maior prioridade;
+    \item \textbf{Caminho alternativo 1 (VIX--MG--SP):} rota intermediária utilizada para o desvio de fluxos concorrentes;
+    \item \textbf{Caminho alternativo 2 (VIX--RJ--MG--SP):} rota secundária de maior comprimento, empregada para acomodar fluxos de menor precedência sob condições de competição no enlace principal.
+\end{itemize}
+
+A reconfiguração dinâmica das fatias nesse protótipo ocorre exclusivamente nos comutadores de borda, onde o plano de controle atualiza a associação entre o fluxo ingressante e o rótulo PolKA correspondente ao túnel de destino, redirecionando o tráfego sem alterar regras nos nós intermediários do núcleo.
+
+% ==============================================================================
+\section{Protótipo 2 -- SPolKA em Plano de Dados P4 (BMv2/Mininet)}
+\label{sec:prototipo_bmv2}
+
+% Para validar o fatiamento conjunto de rotas explícitas e políticas de enfileiramento do \nome, desenvolveu-se o segundo protótipo no emulador de redes Mininet utilizando comutadores programáveis baseados na arquitetura comportamental BMv2 (\textit{Behavioral Model version 2}). A topologia experimental adotada, apresentada na Figura~\ref{fig:topologia_polka}, é composta por comutadores de borda (\texttt{e1} a \texttt{e6}), comutadores de núcleo (\texttt{s1} a \texttt{s4}, correspondentes aos nós $C_2$ a $C_5$ na representação lógica) e pares de \textit{hosts} geradores e receptores de tráfego ($H_1$--$S_1$ a $H_5$--$S_5$), interconectados por enlaces com capacidade configurada em 10~Mbps.
+
+Para validar o fatiamento conjunto de rotas explícitas e políticas de enfileiramento do \nome, desenvolveu-se o segundo protótipo no emulador de redes Mininet utilizando comutadores programáveis baseados na arquitetura comportamental BMv2 (\textit{Behavioral Model version 2}). Esse ambiente foi estruturado para emular nós de borda responsáveis pela classificação e rotulação dos fluxos e comutadores de núcleo encarregados da decodificação aritmética e do escalonamento programável, interconectados por enlaces com capacidade configurada em 10~Mbps. A topologia experimental completa e os cenários específicos de avaliação são apresentados no Capítulo~\ref{chap:avaliacao}.
+
+% Os códigos-fonte dos programas P4 (\texttt{spolka.p4} e \texttt{polka-edge.p4}), o módulo customizado do \textit{Traffic Manager} com escalonamento WDRR e os scripts de topologia em Mininet estão disponibilizados publicamente no repositório do projeto no Codeberg\footnote{Repositório do Protótipo~2 (BMv2): \url{https://codeberg.org/sadailton/spolka-bmv2}}.
+
+% Diferentemente do Protótipo~3 — no qual a classificação opera sobre o campo DSCP e o prefixo IP de destino via mapa \textit{LPM Trie} —, no Protótipo~2 a identificação e o mapeamento das fatias na borda de ingresso são realizados a partir do endereço IPv4 de origem (\texttt{hdr.ipv4.srcAddr}) do fluxo entrante. Essa alternância metodológica de critérios entre os protótipos foi proposital, com o objetivo de validar empiricamente o \textbf{Requisito Funcional RF03} (\textit{Classificação flexível e mapeamento de fatias na borda}). Com isso, demonstra-se que toda a inteligência e flexibilidade de identificação de fluxos do \textit{SPolKA} residem estritamente na borda da rede — permitindo mapear políticas baseadas em camadas L3 (prefixos/endereços), L4 (portas) ou metadados de QoS (como DSCP ou VLAN/PCP) —, sem impor qualquer alteração ou manter estados nos comutadores de núcleo, que permanecem executando unicamente a operação aritmética em $GF(2)$ de forma totalmente \textit{stateless}.
+
+% \begin{enumerate}
+%     \item \textbf{Plano de Controle e Síntese Polinomial:} 
+%     Um controlador centralizado implementado em Python calcula os rótulos \routeID\ de 160~bits (20~bytes, dimensionados para um diâmetro máximo de 10~saltos com polinômios geradores de grau 16) por meio da aplicação do Teorema Chinês dos Restos (CRT) polinomial sobre $GF(2)$. Em tempo de execução, o controlador povoa dinamicamente as tabelas de fluxo exclusivamente nos comutadores de borda, associando o endereço IPv4 de origem de cada fluxo ao respectivo \routeID\ codificado com a rota e a fila de serviço desejada.
+%     \item \textbf{Pipeline Programável em $\text{P4}_{16}$:} 
+%     Nos nós de borda, tabelas de correspondência exata sobre o endereço IPv4 de origem acionam a inserção do cabeçalho \nome\ (\textit{EtherType} \texttt{0x1234}) contendo o \routeID\ de 160~bits na entrada do domínio e sua remoção na borda de egresso antes da entrega ao \textit{host} de destino. Nos nós de núcleo, cada comutador executa a decodificação aritmética sem estado (\texttt{srcRoute\_nhop()}, Quadro~\ref{quad:codigo_controle}), empregando a primitiva de \textit{hash} CRC-16 customizado e o fatiamento de bits (\textit{bit-slicing}) para extrair simultaneamente a porta física de saída (\portID) e o identificador da fila (\qID).
+%     \item \textbf{Gerenciador de Tráfego (Traffic Manager) em C++:} 
+%     Como o escalonador nativo do BMv2 opera estritamente por prioridade fixa --- sujeitando filas de menor precedência à inanição (\textit{starvation}) ---, modificou-se o alvo \texttt{simple\_switch} do BMv2 para integrar um módulo externo (\textit{software extern}) em C++ baseado em \textcite{Elbediwy2025}, acoplado ao final do pipeline de \textit{Ingress}. O escalonador implementa o algoritmo \textit{Weighted Deficit Round-Robin} (WDRR) aliado a um buffer de pacotes (\texttt{TM\_buffer\_WDRR}) e a um conformador de taxa (\textit{token bucket shaper}) de 10~Mbps por interface.
+% \end{enumerate}
+
+A arquitetura de software do segundo protótipo é estruturada em três subsistemas integrados: o plano de controle em Python para síntese algébrica de rótulos, os pipelines programáveis em $\text{P4}_{16}$ para nós de borda e núcleo, e a extensão em C++ acoplada ao núcleo do emulador BMv2 para viabilizar o escalonamento ponderado. Os programas de plano de dados (\texttt{spolka.p4} e \texttt{polka-edge.p4}), o módulo customizado do \textit{Traffic Manager} e as rotinas de automação estão disponibilizados publicamente no repositório do projeto\footnote{Repositório do Protótipo~2 (BMv2): \url{https://codeberg.org/sadailton/spolka-bmv2}}.
+
+A integração desses subsistemas ocorre por meio das seguintes frentes de implementação:
+
+\begin{enumerate}
+    \item \textbf{Plano de Controle e Síntese Polinomial:} 
+    O plano de controle baseia-se em um controlador centralizado implementado em Python, responsável por calcular os rótulos \routeID\ de 160~bits, correspondentes a 20~bytes e dimensionados para um diâmetro máximo de 10~saltos com polinômios geradores de grau 16. O cálculo fundamenta-se na aplicação do Teorema Chinês dos Restos (CRT) polinomial sobre o corpo finito $GF(2)$. Em tempo de execução, o controlador realiza a injeção dinâmica de regras de fluxo exclusivamente nos comutadores de borda, mapeando cada fluxo entrante ao respectivo \routeID\ que codifica a rota física e a fila de serviço requerida para a fatia.
+    
+    \item \textbf{Pipelines Programáveis em $\text{P4}_{16}$ e Classificação na Borda:} 
+    O plano de dados divide-se logicamente em dois programas P4 complementares. Nos comutadores de borda (\texttt{polka-edge.p4}), tabelas de correspondência exata identificam o tráfego a partir do endereço IPv4 de origem (\texttt{hdr.ipv4.srcAddr}), inserindo o cabeçalho \nome\ com \textit{EtherType} \texttt{0x1234} no ingresso do domínio e removendo o encapsulamento no nó de egresso. A escolha deliberada do endereço de origem neste protótipo, em contraste com a classificação por DSCP e prefixo de destino adotada no Protótipo~3, visa validar empiricamente o \textbf{Requisito Funcional RF03} (\textit{Classificação flexível e mapeamento de fatias na borda}). Com essa estratégia, comprova-se que a inteligência de categorização de fluxos reside exclusivamente na periferia da rede, seja por critérios L3, L4 ou metadados de QoS, mantendo os nós de núcleo puramente \textit{stateless}. Nos comutadores de núcleo (\texttt{spolka.p4}), o pipeline executa a decodificação aritmética sem consulta a tabelas locais, aplicando a primitiva de \textit{hash} CRC-16 customizada em conjunto com o fatiamento de bits (\textit{bit-slicing}) para isolar simultaneamente a porta de saída (\portID) e a fila de serviço (\qID).
+
+    \item \textbf{Gerenciador de Tráfego (\textit{Traffic Manager}) em C++:} 
+    O escalonador nativo do alvo \texttt{simple\_switch} do BMv2 opera exclusivamente por prioridade estrita, o que impõe o risco de inanição (\textit{starvation}) às classes de menor prioridade na ausência de controle estrito de admissão. Para viabilizar a garantia proporcional de capacidade entre fatias concorrentes, estendeu-se o código-fonte do BMv2 por meio de um módulo externo (\textit{software extern}) desenvolvido em C++, fundamentado no arcabouço proposto por \textcite{Elbediwy2025} e acoplado ao término do pipeline de \textit{Ingress}. O módulo instancia o algoritmo \textit{Weighted Deficit Round-Robin} (WDRR) associado a uma estrutura de enfileiramento multicanais (\texttt{TM\_buffer\_WDRR}) e a um conformador de taxa (\textit{token bucket shaper}) calibrado para a capacidade nominal de 10~Mbps por porta de egresso.
+\end{enumerate}
+
+% A concretização do procedimento de decodificação formalizado no Algoritmo~\ref{alg:decodificacao_spolka} (Capítulo~\ref{chap:proposta}) no plano de dados do núcleo em linguagem $\text{P4}_{16}$ é apresentada no Quadro~\ref{quad:codigo_controle}. Na ação \texttt{srcRoute\_nhop()}, o cabeçalho \texttt{meta.routeId} de $160$~bits é particionado mediante deslocamento lógico de $16$~bits à direita (\texttt{ndata}) e truncamento direto para os $16$~bits menos significativos (\texttt{dif}). Em seguida, a primitiva externa \texttt{hash()} invoca a unidade de cálculo \texttt{HashAlgorithm.crc16\_custom} --- parametrizada em tempo de execução pelo controlador com o polinômio irredutível $s_i(t)$ do respectivo comutador --- para computar o resto polinomial em $GF(2)$ sem necessidade de tabelas de encaminhamento. Após a recomposição do resíduo \texttt{nlabel} via operação \texttt{XOR}, o fatiamento de bits extrai diretamente a porta de egresso (\texttt{nlabel[11:3]}) e a fila de serviço (\texttt{nlabel[2:0]}), repassando esses metadados ao gerenciador de tráfego WDRR.
+
+A implementação prática do procedimento formalizado no Algoritmo~\ref{alg:decodificacao_spolka} (Capítulo~\ref{chap:proposta}) para o plano de dados de núcleo em $\text{P4}_{16}$ é detalhada no Quadro~\ref{quad:codigo_controle}. No interior da ação \texttt{srcRoute\_nhop()}, o identificador \texttt{meta.routeId} de $160$~bits é inicialmente decomposto por meio de um deslocamento lógico de $16$~bits à direita, isolando a porção superior \texttt{ndata}, e por uma operação de máscara que retém os $16$~bits menos significativos (\texttt{dif}). Em seguida, a primitiva externa \texttt{hash()} aciona o algoritmo \texttt{HashAlgorithm.crc16\_custom}, pré-configurado na inicialização do comutador com o polinômio local $s_i(t)$, para determinar o resto polinomial em $GF(2)$ inteiramente sem tabelas de fluxo. Uma vez recomposto o resíduo exato \texttt{nlabel} mediante a operação \texttt{XOR} com \texttt{dif}, o fatiamento de bits extrai de forma atômica a porta física de saída (\texttt{nlabel[11:3]}) e o identificador da fila de serviço (\texttt{nlabel[2:0]}), encaminhando esses metadados diretamente ao gerenciador de tráfego WDRR.
+
+\begin{quadro}[htb]
+    \centering
+    \caption{Função de cálculo do rótulo SPolKA em linguagem P4}
+    \label{quad:codigo_controle}
+    \begin{lstlisting}[language=P4]
+        action srcRoute_nhop() {
+            bit<16> nresult;
+    
+            // 1. Extração dos 144 bits mais significativos do routeId por deslocamento à direita
+            bit<160> ndata = meta.routeId >> 16;
+            
+            // 2. Truncamento direto para obtenção dos 16 bits menos significativos (termo independente)
+            bit<16> dif = (bit<16>)meta.routeId;
+    
+            // 3. Cálculo do resto da divisão polinomial em GF(2) via unidade de CRC-16 customizado,
+            // utilizando constantes literais para otimizar a alocação de registradores
+            hash(nresult,
+                 HashAlgorithm.crc16_custom,
+                 16w0,           // Valor base (offset) nulo
+                 {ndata}, 
+                 64w8589934592); // Limite superior do domínio de saída (2^33)
+    
+            // 4. Composição do polinômio de saída o_i(t) via adição modular (XOR)
+            bit<16> nlabel = nresult ^ dif;
+    
+            // 5. Fatiamento de bits (bit-slicing) para decodificação simultânea de encaminhamento e QoS:
+            meta.port = (bit<9>)nlabel[11:3]; // Bits [11:3] determinam o identificador da porta de saída (portID)
+            meta.qid  = (bit<3>)nlabel[2:0];  // Bits [2:0] especificam o identificador da fila de serviço (qID)
+        }
+    \end{lstlisting}
+    \fonte{Elaborado pelo autor (2026), adaptado de \textcite{nerds_polka}.}
+\end{quadro}
+
+Para os testes de isolamento e migração de políticas de QoS conduzidos neste ambiente, cada interface de egresso dos roteadores de núcleo foi parametrizada com duas filas de serviço distintas no escalonador WDRR:
+\begin{itemize}
+    \item \textbf{Fila 1 (\texttt{qID = 001}):} fila prioritária com reserva garantida de \textbf{70\%} da largura de banda do enlace;
+    \item \textbf{Fila 2 (\texttt{qID = 010}):} fila secundária com reserva garantida de \textbf{30\%} da largura de banda remanescente, capaz de aproveitar a capacidade ociosa da Fila 1 em períodos sem tráfego prioritário graças à natureza conservadora de trabalho (\textit{work-conserving}) do WDRR.
+\end{itemize}
+
+Constitui uma contribuição técnica relevante deste trabalho a superação de uma limitação histórica do emulador BMv2 no suporte a Qualidade de Serviço. Conforme defendido em \textcite{saraiva2026wpeif}, a arquitetura nativa do \texttt{simple\_switch} disponibiliza unicamente filas arbitradas por prioridade estrita, comportamento que inevitavelmente conduz fluxos de menor precedência à inanição completa sempre que as classes prioritárias saturam a capacidade física da interface. Para viabilizar a garantia simultânea e proporcional de banda entre fatias concorrentes, este trabalho estendeu o núcleo em C++ do BMv2 por meio da integração de um gerenciador de tráfego customizado com suporte a \textit{Weighted Deficit Round-Robin} (WDRR). A partir da base conceitual de \textcite{Elbediwy2025}, refatorou-se a extensão externa (\textit{software extern}) tornando-a agnóstica a formatos rígidos de cabeçalhos, permitindo que a disciplina ponderada e conservadora de trabalho seja acionada de forma transparente para qualquer pacote após a decodificação do \routeID. Essa modificação no plano comportamental alinha a fidelidade da emulação ao comportamento observado em equipamentos de produção, como os comutadores Intel Tofino, assegurando isolamento efetivo sem inanição.
+
+% ==============================================================================
+\section{Protótipo 3 -- SPolKA em eBPF/XDP sobre Contêineres (Containerlab)}
+\label{sec:prototipo_containerlab}
+
+% O terceiro protótipo foi concebido para validar a portabilidade e o desempenho do \nome\ diretamente no subsistema de rede do \textit{kernel} Linux em enlaces de 1~Gbps, sem dependência de simuladores comportamentais. A infraestrutura experimental é orquestrada via \textit{Containerlab} sobre 14 nós baseados em contêineres Ubuntu 24.04 LTS, seguindo a topologia apresentada na Figura~\ref{fig:topologia_ebpf}.
+
+% A implementação completa dos planos de dados em eBPF/XDP (\texttt{spolka\_edge\_encap.c}, \texttt{spolka\_core.c} e \texttt{spolka\_edge\_decap.c}), os arquivos de orquestração do Containerlab e os scripts de configuração do \textit{Traffic Control} (tc) do Linux encontram-se disponíveis em repositório de acesso aberto\footnote{Repositório do Protótipo~3 (eBPF): \url{https://codeberg.org/sadailton/spolka-ebpf}}.
+
+% Conforme ilustrado na Figura~\ref{fig:topologia_ebpf}, a topologia física interconecta três \textit{hosts} geradores ($H_1$, $H_2$ e $H_3$, na sub-rede \texttt{10.0.0.0/24}) e três servidores receptores ($S_1$, $S_2$ e $S_3$, na sub-rede \texttt{10.0.1.0/24}) via enlaces virtuais (\textit{veth}) de \textbf{1~Gbps}. Os próprios nós terminais ($H_1$--$H_3$ e $S_1$--$S_3$) atuam como \textbf{nós de borda} na interface \texttt{eth1}, enquanto os oito roteadores intermediários ($C_1$ a $C_8$) compõem o \textbf{núcleo sem estado} (\textit{stateless}), formando três caminhos disjuntos entre $C_1$ e $C_6$ com perfis distintos de latência de ida e volta (RTT):
+% \begin{itemize}
+%     \item \textbf{Caminho 1 ($C_1 \rightarrow C_2 \rightarrow C_4 \rightarrow C_6$):} rota de baixa latência com RTT configurado em \textbf{5~ms};
+%     \item \textbf{Caminho 2 ($C_1 \rightarrow C_7 \rightarrow C_8 \rightarrow C_6$):} rota de latência moderada com RTT configurado em \textbf{15~ms};
+%     \item \textbf{Caminho 3 ($C_1 \rightarrow C_3 \rightarrow C_5 \rightarrow C_6$):} rota de maior latência com RTT configurado em \textbf{30~ms}.
+% \end{itemize}
+
+% Para acomodar o cabeçalho compacto do \nome\ --- dimensionado neste protótipo em \textbf{8~bytes} (\textit{EtherType} \texttt{0x1234}) --- dentro do quadro Ethernet padrão de 1500~bytes sem fragmentação, as interfaces \texttt{eth1} das bordas são configuradas com MTU de 1492~bytes e ajuste automático de MSS TCP para 1420~bytes via \texttt{iptables}. Diferentemente do Protótipo 2, que requer um módulo externo em C++ no BMv2, o plano de dados em Linux divide-se em três programas eBPF compilados em C e fixados no sistema de arquivos BPF (\texttt{/sys/fs/bpf}):
+
+O terceiro protótipo foi concebido para validar a portabilidade, a conformidade aos padrões de mercado e o desempenho do \nome\ diretamente no subsistema de rede do \textit{kernel} Linux sob enlaces de 1~Gbps, eliminando a dependência de simuladores comportamentais em espaço de usuário. A infraestrutura baseia-se na orquestração de contêineres Linux via \textit{Containerlab}, interconectados por interfaces virtuais de rede (\textit{veth}). Esse ambiente viabiliza a execução dos módulos do plano de dados em velocidade próxima à do silício por meio do ecossistema eBPF. A instanciação da topologia experimental, a caracterização dos caminhos de tráfego e as matrizes de atraso e vazão avaliadas são detalhadas no Capítulo~\ref{chap:avaliacao}.
+
+A implementação completa dos planos de dados em eBPF/XDP (\texttt{spolka\_edge\_encap.c}, \texttt{spolka\_core.c} e \texttt{spolka\_edge\_decap.c}), os arquivos de orquestração do Containerlab e os scripts de automação do subsistema \textit{Traffic Control} (\texttt{tc}) do Linux encontram-se disponíveis em repositório de acesso aberto\footnote{Repositório do Protótipo~3 (eBPF): \url{https://codeberg.org/sadailton/spolka-ebpf}}.
+
+Neste protótipo, a arquitetura do plano de dados é estruturada para compatibilidade com as restrições de Unidade Máxima de Transmissão (MTU) da camada de enlace Ethernet padrão (1500~bytes). Para viabilizar a coexistência com o tráfego IP tradicional sem fragmentação de pacotes, adotou-se um dimensionamento compacto para o \routeID\ de 64~bits (8~bytes), compatível com redes de diâmetro de até 8~saltos com polinômios geradores de grau 6 sobre $GF(2)$. Para acomodar o encapsulamento do \nome\ (\textit{EtherType} \texttt{0x1234}) preservando a integridade dos fluxos elásticos, as interfaces de ingresso nas bordas são configuradas com MTU de 1492~bytes, associadas a regras de conformação de MSS TCP via \texttt{iptables} para limitar o segmento máximo a 1420~bytes.
+
+Diferentemente do Protótipo~2, que demandou a modificação do núcleo em C++ do BMv2 para viabilizar o escalonamento ponderado, o plano de dados em ambiente Linux apoia-se inteiramente nas capacidades nativas do sistema operacional. A arquitetura divide-se em programas modulares desenvolvidos em linguagem C restrita para eBPF, compilados via infraestrutura LLVM/Clang e fixados no sistema de arquivos virtual BPF (\texttt{/sys/fs/bpf}):
+
+\begin{enumerate}
+    \item \textbf{Encapsulamento na Borda de Egresso (\texttt{spolka\_edge\_encap.c}, Apêndice~\ref{apendice:encap}):} Anexado ao gancho \texttt{TC egress} da interface \texttt{eth1} das bordas, intercepta pacotes IPv4 e realiza uma busca por correspondência de prefixo mais longo em um mapa LPM Trie (\texttt{BPF\_MAP\_TYPE\_LPM\_TRIE}, denominado \texttt{tabela\_encap}). A chave de busca combina o endereço IPv4 de destino (32~bits) e o campo DSCP mascarado (8~bits): entradas específicas de 40~bits associam uma classe de serviço a um \routeID\ dedicado, enquanto entradas de 32~bits atuam como rota padrão por destino. Identificado o fluxo, o programa insere os 8~bytes do cabeçalho \nome\ por meio da primitiva \texttt{bpf\_skb\_change\_head()}, preservando os metadados de checksum e segmentação (GSO) da pilha TCP/IP.
+    \item \textbf{Encaminhamento e Classificação de Fila no Núcleo (\texttt{spolka\_core.c}, Apêndice~\ref{apendice:core}):} Anexado ao gancho \texttt{TC ingress} (\texttt{clsact}) de cada interface de dados (\texttt{eth1} a \texttt{eth6}) dos roteadores $C_1$ a $C_8$, aos quais são atribuídos polinômios irredutíveis únicos de grau 6 (\texttt{0x43} a \texttt{0x73}). Ao receber um quadro com \textit{EtherType} \texttt{0x1234}, o programa executa a divisão polinomial em $GF(2)$ diretamente em registradores de 32~bits (\texttt{poly\_mod}), extrai os 3~bits menos significativos referentes à fila (\texttt{queue\_id}) e os bits superiores referentes à porta lógica de saída (\texttt{logical\_port}), traduzindo-a para o índice de interface do \textit{kernel} via \texttt{mapa\_portas}. Em seguida, grava a fila selecionada nos metadados do pacote (\texttt{skb->priority = 0x00010000 | queue\_id}) e encaminha o quadro diretamente à fila de saída da porta de destino via \texttt{bpf\_redirect()}.
+    \item \textbf{Desencapsulamento na Borda de Ingresso (\texttt{spolka\_edge\_decap.c}, Apêndice~\ref{apendice:decap}):} Anexado ao gancho \textbf{XDP nativo} (\textit{eXpress Data Path}) da interface \texttt{eth1} das bordas receptoras, remove os 8~bytes do rótulo \nome\ por meio da função \texttt{bpf\_xdp\_adjust\_head()}, restaura o \textit{EtherType} para IPv4 (\texttt{0x0800}) e entrega o pacote nativo à pilha de rede do contêiner (\texttt{XDP\_PASS}).
+\end{enumerate}
+
+Na saída de cada interface dos roteadores de núcleo, o escalonamento das fatias é realizado pelo subsistema nativo \textit{Traffic Control} (\texttt{tc}) do \textit{kernel} Linux. A hierarquia de enfileiramento combina uma disciplina \texttt{netem} na raiz (responsável por aplicar a latência de propagação de cada caminho), um conformador \texttt{tbf} (\textit{Token Bucket Filter}) configurado para a taxa nominal de 1~Gbps e uma disciplina escalonadora \texttt{drr} (\textit{Deficit Round-Robin}, \textit{handle} \texttt{1:}) composta por sete classes isoladas (\texttt{1:1} a \texttt{1:7}) com filas \texttt{bfifo} nas folhas. O metadado \texttt{skb->priority} gravado pelo programa \texttt{spolka\_core.c} endereça diretamente a classe \texttt{1:N} correspondente sem necessidade de filtros adicionais no \texttt{tc}.
+
+Para representar um cenário realista de fatiamento multiserviço em redes cientes de caminho, o protótipo foi parametrizado com sete classes de tráfego mapeadas via DSCP (Tabela~\ref{tab:classes_servico}) e sete filas DRR com \textit{quanta} dimensionados proporcionalmente às reservas de largura de banda sobre um MTU de 1500~bytes (Tabela~\ref{tab:filas_classe_servico}).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Especificação e parâmetros das classes de serviço configuradas no Protótipo 3.}
+    \label{tab:classes_servico}
+    \begin{tabularx}{\textwidth}{lcXccc}
+        \toprule
+        \textbf{Classe de Serviço} & \textbf{DSCP} & \textbf{Perfil de Tráfego} & \textbf{Taxa} & \textbf{Pacote (B)} & \textbf{Prot.} \\
+        \midrule
+        0: \textit{low\_latency}        & 46 (EF)   & Baixa latência     & 2,00 Mbit/s & 100  & UDP \\
+        1: \textit{critical\_signaling} & 40 (CS5)  & Sinalização crítica & 0,30 Mbit/s & 250  & UDP \\
+        2: \textit{high\_throughput}    & 26 (AF31) & Alta vazão         & Best-effort & 1500 & TCP \\
+        3: \textit{long\_living}        & 18 (AF21) & Fluxo persistente  & Best-effort & 1500 & TCP \\
+        4: \textit{short\_living}       & 10 (AF11) & Rajadas curtas     & Sondagem    & 100  & ICMP \\
+        5: \textit{intent\_based}       & 12 (AF12) & Baseado em intenção & 2,00 Mbit/s & 80   & UDP \\
+        6: \textit{best\_effort}        & 0 (BE)    & Melhor esforço     & Best-effort & 1500 & TCP \\
+        \bottomrule
+    \end{tabularx}
+    \fonte{Elaborado pelo autor (2026), adaptado de \textcite{puttaswamy2025pathaware}.}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Parâmetros de configuração, reserva de vazão e \textit{quantum} DRR das filas no Linux \texttt{tc}.}
+    \label{tab:filas_classe_servico}
+    \begin{tabularx}{\textwidth}{cccX}
+        \toprule
+        \textbf{Fila (\texttt{qID})} & \textbf{Banda (\%)} & \textbf{Quantum DRR (B)} & \textbf{Classe de Serviço Associada} \\
+        \midrule
+        1 (\texttt{1:1}) & 5  & 3.750  & \textit{Low Latency Class} \\
+        2 (\texttt{1:2}) & 5  & 3.750  & \textit{Critical Signaling / Priority Class} \\
+        3 (\texttt{1:3}) & 60 & 45.000 & \textit{High Throughput Class} \\
+        4 (\texttt{1:4}) & 20 & 15.000 & \textit{Long Living Class} \\
+        5 (\texttt{1:5}) & 3  & 2.250  & \textit{Short Living Class} \\
+        6 (\texttt{1:6}) & 5  & 3.750  & \textit{Intent Based Class} \\
+        7 (\texttt{1:7}) & 2  & 1.500  & \textit{Best Effort / Default Flow Class} \\
+        \bottomrule
+    \end{tabularx}
+    \fonte{Elaborado pelo autor (2026).}
+\end{table}
+
+\section{Síntese e Comparativo dos Protótipos Desenvolvidos}
+\label{sec:sintese_prototipos}
+
+O Quadro~\ref{tab:sintese_prototipos} sintetiza os objetivos centrais, o ecossistema tecnológico e as principais características arquiteturais de cada protótipo.
+
+\begin{table}[!htb]
+    \centering
+    \caption{Quadro comparativo dos protótipos desenvolvidos para validação do \nome.}
+    \label{tab:sintese_prototipos}
+    \small
+    \begin{tabular}{p{2.3cm}p{2.8cm}p{1.4cm}p{3.4cm}p{3.8cm}}
+        \toprule
+        \textbf{Protótipo} & \textbf{Ambiente e Tecnologias} & \textbf{Taxa dos Enlaces} & \textbf{Plano de Dados e Cabeçalho} & \textbf{Objetivo Central e Escalonamento} \\
+        \midrule
+        \textbf{Protótipo 1: Hardware Tofino} 
+        & Testbed PORVIR-5G; \textit{Switches} físicos Intel Tofino; $\text{P4}_{16}$ e \textit{freeRtr}.
+        & 100~Gbps
+        & Base aritmética PolKA em $GF(2)$; decodificação acelerada por motores nativos de CRC.
+        & Demonstrar a viabilidade das operações em taxa de linha sem tabelas de fluxo no núcleo em hardware comercial. \\
+        \midrule
+        \textbf{Protótipo 2: P4/BMv2} 
+        & Emulador Mininet; Switch em software BMv2; Controlador Python; Linguagem P4.
+        & 10~Mbps
+        & \routeID\ de 160~bits (20~bytes); classificação por IPv4 de origem; \textit{bit-slicing} de porta e fila.
+        & Prova de conceito funcional da arquitetura \nome; integração de módulo C++ externo com WDRR para evitar inanição. \\
+        \midrule
+        \textbf{Protótipo 3: eBPF} 
+        & Orquestrador Containerlab; contêineres Linux; ganchos XDP e \texttt{tc}; compilação JIT.
+        & 1~Gbps
+        & \routeID\ de 64~bits (8~bytes); classificação por DSCP e prefixo IP; integração direta ao \texttt{sk\_buff}.
+        & Superar os limites de vazão do BMv2; validação de alto desempenho com escalonador híbrido SP-WDRR sob BBR e CUBIC. \\
+        \bottomrule
+    \end{tabular}
+    \fonte{Elaborado pelo autor (2026).}
+\end{table}
+
+Com as infraestruturas experimentais, os planos de dados e os parâmetros de enfileiramento dos três protótipos devidamente especificados, o Capítulo~\ref{chap:avaliacao} apresenta a metodologia de testes, os cenários de carga avaliados e a análise comparativa dos resultados obtidos.
