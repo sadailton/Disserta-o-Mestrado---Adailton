@@ -336,7 +336,7 @@ Substituindo o CUBIC pelo BBR\footnote{Embora o protocolo BBR já se encontre em
     \fonte{Elaborado pelo autor (2026).}
 \end{figure}
 
-Com essa alteração, a vazão agregada atingiu 890,6~Mbit/s, ante os 866,4~Mbit/s registrados com CUBIC ($+2,8\%$). Paralelamente, observou-se redução do RTT médio em todos os fluxos TCP: a classe \texttt{high\_throughput} caiu de 11,20~ms para 10,32~ms; a \texttt{long\_living}, de 12,12~ms para 10,88~ms; e a \texttt{best\_effort}, de 14,21~ms para 13,62~ms. Esse ganho de vazão concentrou-se na classe com maior \textit{quantum}, cuja taxa subiu de 505,8~Mbit/s para 564,6~Mbit/s ($+11,6\%$), enquanto as duas outras classes apresentaram retrações de aproximadamente 9\% cada.
+Com essa alteração, a vazão agregada atingiu 890,6~Mbit/s, ante os 866,4~Mbit/s registrados com CUBIC ($+2{,}8\%$). Paralelamente, observou-se redução do RTT médio em todos os fluxos TCP: a classe \texttt{high\_throughput} caiu de 11,20~ms para 10,32~ms; a \texttt{long\_living}, de 12,12~ms para 10,88~ms; e a \texttt{best\_effort}, de 14,21~ms para 13,62~ms. Esse ganho de vazão concentrou-se na classe com maior \textit{quantum}, cuja taxa subiu de 505,8~Mbit/s para 564,6~Mbit/s ($+11{,}6\%$), enquanto as duas outras classes apresentaram retrações de aproximadamente 9\% cada.
 
 Por outro lado, houve um acréscimo expressivo de 159\% nas retransmissões TCP, que subiram de 24.482 para 63.403 pacotes, com a classe \texttt{high\_throughput} respondendo por 49.350 desse total (0,34\% dos segmentos transmitidos), conforme evidenciado no painel (b) da Figura~\ref{fig:exp4_bbr_vazao_retx}. Esse fenômeno é condizente com as premissas do BBRv1, que não toma descartes como indicativo direto de congestionamento, preservando a vazão estimada. Por fim, as classes prioritárias sustentaram o patamar mínimo de latência da rota --- com RTT médio de 5,96~ms em ambas, 95º percentil de 8,70~ms e 8,80~ms e \textit{jitter} inferior ao obtido com CUBIC (0,789~ms e 1,439~ms), conforme as Figuras~\ref{fig:exp4_bbr_latencia_udp} e~\ref{fig:exp4_bbr_box} ---, embora a taxa de perda na classe 0 tenha se elevado de 0,011\% para 0,100\%. A Tabela~\ref{tab:comparacao_cubic_bbr} consolida a comparação direta entre os dois algoritmos de controle de congestionamento sob o regime SP-WDRR.
 
@@ -348,10 +348,10 @@ Por outro lado, houve um acréscimo expressivo de 159\% nas retransmissões TCP,
 \toprule
 \textbf{Métrica / Fluxo} & \textbf{CUBIC} & \textbf{BBRv1} & \textbf{Variação} \\
 \midrule
-Vazão Classe 2 ($q=45.000$~B)     & 505,8~Mbit/s & 564,6~Mbit/s & $+11,6\%$ \\
-Vazão Classe 3 ($q=15.000$~B)     & 280,5~Mbit/s & 253,2~Mbit/s & $-9,7\%$  \\
-Vazão Classe 6 ($q=1.500$~B)      & 80,1~Mbit/s  & 72,8~Mbit/s  & $-9,1\%$  \\
-Vazão agregada (fluxos elásticos) & 866,4~Mbit/s & 890,6~Mbit/s & $+2,8\%$  \\
+Vazão Classe 2 ($q=45.000$~B)     & 505,8~Mbit/s & 564,6~Mbit/s & $+11{,}6\%$ \\
+Vazão Classe 3 ($q=15.000$~B)     & 280,5~Mbit/s & 253,2~Mbit/s & $-9{,}7\%$  \\
+Vazão Classe 6 ($q=1.500$~B)      & 80,1~Mbit/s  & 72,8~Mbit/s  & $-{9,}1\%$  \\
+Vazão agregada (fluxos elásticos) & 866,4~Mbit/s & 890,6~Mbit/s & $+{2,8}\%$  \\
 Retransmissões TCP totais         & 24.482       & 63.403       & $+159\%$  \\
 RTT médio TCP (c2 / c3 / c6)      & 11,20 / 12,12 / 14,21~ms & 10,32 / 10,88 / 13,62~ms & Redução geral \\
 RTT médio UDP (c0 / c1)           & 6,054 / 5,925~ms & 5,964 / 5,963~ms & Equivalente \\

@@ -237,11 +237,11 @@ int polka_core_router(struct __sk_buff *skb) {
   __u32 poly = polinomio_no ? (__u32)*polinomio_no : 0xA001;
 
   __u32 nresult = poly_mod(route_val, poly);
-  __u16 nport_raw = (__u16)nresult ^ dif;
+  __u16 remainder = (__u16)nresult ^ dif;
 
   // --- EXTRACAO SIMULTANEA DE PORTA E FILA (BIT-SLICING) ---
-  __u16 queue_id = nport_raw & 0x0007; // Extrai os 3 bits de Fila
-  __u16 logical_port = nport_raw >> 3; // Extrai a Porta Logica
+  __u16 queue_id = remainder & 0x0007; // Extrai os 3 bits de Fila
+  __u16 logical_port = remainder >> 3; // Extrai a Porta Logica
 
   __u32 key_port = logical_port;
   __u32 *ifindex_ptr = bpf_map_lookup_elem(&mapa_portas, &key_port);

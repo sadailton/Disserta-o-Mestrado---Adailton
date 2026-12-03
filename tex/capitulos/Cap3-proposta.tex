@@ -64,7 +64,7 @@ Estruturalmente, a arquitetura do \nome\ organiza-se em três camadas funcionais
     \caption{Arquitetura em camadas do \nome\ e interação entre serviço, controle e plano de dados.}
     \includegraphics[width=\textwidth]{figuras/fig_arq_camadas_spolka.pdf}
     \captionsetup{justification=centering}
-    
+
     \label{fig:spolka_camadas}
     \fonte{Elaborado pelo autor (2026).}
 \end{figure}
@@ -74,36 +74,20 @@ Uma das principais vantagens arquiteturais do \nome\ frente aos modelos tradicio
 Como os comutadores de núcleo não mantêm estados por fluxo nem tabelas de mapeamento de fatias, a transição ocorre de maneira atômica nos elementos de borda, sem sobrecarga de sinalização no plano de controle.
 
 \section{Formulação Matemática e Codificação em $GF(2)$}
-\label{subsec:formulacao_matematica}
-
-O funcionamento operacional da arquitetura divide-se logicamente em três etapas principais: (i) a atribuição de identificadores e o cálculo do rótulo no Plano de Controle; (ii) a classificação e o encapsulamento na borda de ingresso; e (iii) o encaminhamento e a seleção de fila sem estados nos comutadores de núcleo.
-
-Para formalizar o processo de codificação, considere um fluxo de tráfego de uma fatia que deve atravessar um caminho selecionado composto por $N$ nós de núcleo. Na fase de inicialização da topologia, o Controlador atribui a cada comutador de núcleo um identificador único representado por um polinômio irredutível $s_i(t)$ sobre o corpo finito de Galois $GF(2)$, formando o conjunto ordenado $S = \{s_1(t), s_2(t), \ldots, s_N(t)\}$ dos \nodeIDs\ ao longo do trajeto. Para garantir a unicidade da solução matemática, os polinômios pertencentes ao conjunto $S$ devem ser necessariamente coprimos entre si.
-
-Simultaneamente, o Controlador define as ações de encaminhamento e priorização que cada nó intermediário deverá executar. Para cada salto $i \in \{1, 2, \ldots, N\}$, estabelece-se um polinômio de saída $o_i(t)$, pertencente ao conjunto $O = \{o_1(t), o_2(t), \ldots, o_N(t)\}$. Diferentemente da abordagem original do PolKA, na qual o resíduo codifica exclusivamente a interface de egresso, no \nome\ o polinômio $o_i(t)$ resulta da concatenação binária entre o identificador da porta física de saída (\portID) e o identificador da fila de serviço (\qID) atribuída ao fluxo naquele nó. Para que a recuperação dessa informação ocorra sem ambiguidades na operação de módulo, cada par de polinômios deve satisfazer estritamente a restrição de grau dada por $\text{grau}(s_i) > \text{grau}(o_i)$.
-
-De posse dos conjuntos $S$ e $O$, o Controlador sintetiza o identificador global que representa a rota e as políticas de fila da fatia para cada nó do caminho, denominado \routeID\ e representado pelo polinômio $R(t)$, por meio da aplicação do Teorema Chinês dos Restos (CRT) polinomial \cite{Shoup:2009, dominicini2020}. O polinômio $R(t)$ é calculado de modo a satisfazer simultaneamente o seguinte sistema de congruências lineares em $GF(2)$:
-
+\label{sec:formulacao_matematica} A formulação matemática da arquitetura \nome\ fundamenta-se na extensão direta do protocolo \textit{PolKA} \cite{dominicini2020}, aplicando os princípios do Sistema de Numeração de Resíduos (\textit{Residue Number System} -- RNS) sobre o anel de polinômios com coeficientes no corpo finito de Galois de ordem 2, denominado $GF(2)$. Em uma topologia com $N$ comutadores de núcleo intermediários no caminho, o Controlador atribui previamente a cada nó $i \in \{1, 2, \dots, N\}$ um identificador unívoco de comutador (\nodeID), modelado por um polinômio irredutível $s_i(t) \in GF(2)[t]$. Para garantir a existência e a unicidade da solução pelo Teorema Chinês dos Restos, todos os elementos do conjunto $S = \{s_1(t), s_2(t), \dots, s_N(t)\}$ devem ser coprimos entre si dois a dois.
+\subsection{A Extensão SPolKA: Codificação Conjunta de Rota e Fila de QoS}
+\label{subsec:extensao_spolka} Na formulação original do \textit{PolKA} proposta por \textcite{dominicini2020}, o resíduo da divisão euclidiana em cada salto codificava unicamente a interface física de egresso (\portID). A inovação teórica introduzida pelo \nome\ consiste em estender a expressividade desse resíduo para transportar simultaneamente a decisão de encaminhamento e a classe de serviço da fatia. Para cada salto $i$, o Controlador define um polinômio de controle local $o_i(t) \in GF(2)[t]$, pertencente ao conjunto $O = \{o_1(t), o_2(t), \dots, o_N(t)\}$. Esse polinômio é construído pela concatenação binária dos bits da porta física de saída (\portID) com os bits da fila de serviço (\qID):
 \begin{equation}
-\label{eq:crt_spolka}
-R(t) \equiv o_i(t) \pmod{s_i(t)}, \quad \forall i \in \{1, 2, \ldots, N\}
-\end{equation}
-
-Uma vez computado o \routeID, o Controlador traduz a política de engenharia de tráfego instalando regras de correspondência (\textit{match-action}) exclusivamente nos comutadores de borda da rede. No nó de ingresso, o tráfego entrante pode ser classificado a partir de qualquer campo de cabeçalho ou metadado de serviço --- tais como marcações DiffServ (DSCP), etiquetas VLAN/PCP, rótulos MPLS TC, prefixos IP, portas da camada de transporte ou identificadores de fatia --- e associado ao respectivo \routeID, que é então inserido no cabeçalho do pacote. Graças às propriedades aritméticas dos polinômios sobre $GF(2)$, o rótulo $R(t)$ permanece inalterado durante todo o percurso pelo domínio de transporte, sendo removido apenas pelo comutador de egresso antes da entrega ao destino final.
-
-No plano de dados dos comutadores de núcleo, o encaminhamento opera de maneira totalmente desprovida de estados de fluxo (\textit{stateless}), eliminando a necessidade de tabelas de roteamento ou de manutenção de contexto por fatia. Ao receber um pacote encapsulado, cada nó de núcleo $i$ extrai simultaneamente a porta de destino e a fila de escalonamento calculando o resto da divisão polinomial (operação de módulo) entre o \routeID\ contido no cabeçalho e o seu próprio \nodeID\ localmente armazenado:
-
+\label{eq:composicao_residuo} o_i(t) \leftrightarrow \big( \text{portID}_i \parallel \text{qID}_i \big)
+\end{equation} Para assegurar que a informação seja recuperada sem ambiguidade pela operação modular, a representação binária de $o_i(t)$ deve possuir grau estritamente menor que o grau do polinômio do nó divisor, satisfazendo a condição:
 \begin{equation}
-\label{eq:mod_spolka}
-o_i(t) = \langle R(t) \rangle_{s_i(t)} = R(t) \bmod s_i(t)
+\label{eq:grau_condicao} \text{grau}(o_i) < \text{grau}(s_i), \quad \forall i \in \{1, 2, \dots, N\}
 \end{equation}
-
-Em termos de implementação em hardware programável ou planos de dados acelerados (como P4 e eBPF), essa operação aritmética em $GF(2)$ equivale diretamente ao cálculo de verificação cíclica de redundância (CRC), permitindo sua execução em taxa de linha (\textit{line-rate}) com latência determinística. O valor binário resultante $o_i(t)$ é então particionado por meio de operações simples de deslocamento e mascaramento de bits (\textit{bit-slicing}): os bits mais significativos determinam o \portID\ para o qual o pacote deve ser comutado, enquanto os bits menos significativos especificam o \qID\ no gerenciador de tráfego (\textit{Traffic Manager}) da interface de saída. Ao direcionar os fluxos para filas previamente configuradas sob políticas de escalonamento ponderado nos nós intermediários, o \nome\ viabiliza o isolamento de largura de banda entre fatias concorrentes sem manter estado no núcleo.
-
-
-
-
-\subsection{Exemplo de operação}
+\subsection{Síntese Polinomial via Teorema Chinês dos Restos}
+\label{subsec:sintese_crt} De posse dos conjuntos de divisores $S$ e de ações combinadas $O$, o Controlador sintetiza o identificador global imutável da rota, denominado \routeID\ e denotado por $R(t)$, resolvendo o sistema clássico de congruências lineares sobre $GF(2)$ \cite{Shoup:2009, dominicini2020}:
+\begin{equation}
+\label{eq:crt_spolka} R(t) \equiv o_i(t) \pmod{s_i(t)}, \quad \forall i \in \{1, 2, \dots, N\}
+\end{equation} Pelo Teorema Chinês dos Restos para polinômios, existe um único polinômio $R(t)$ com $\text{grau}(R) < \sum_{i=1}^N \text{grau}(s_i)$ que atende simultaneamente a todas as congruências. Concluída a síntese matemática, o Controlador instala as políticas de engenharia de tráfego exclusivamente nos comutadores de borda de ingresso (Figura~\ref{fig:spolka_visao_geral}). Regras de correspondência flexíveis associam atributos dos fluxos (como marcações DSCP, prefixos IP ou identificadores de fatia) ao polinômio $R(t)$ correspondente, que é então encapsulado nos pacotes.
 
 \begin{figure}[!htb]
     \centering
@@ -114,42 +98,35 @@ Em termos de implementação em hardware programável ou planos de dados acelera
     \label{fig:spolka_visao_geral}
 \end{figure}
 
-A Figura~\ref{fig:spolka_visao_geral} apresenta a visão geral da arquitetura \nome\ para um exemplo da operação do plano de dados. Neste exemplo, os identificadores para os nós de núcleo, atribuídos pelo Controlador, incluem os polinômios $s_1(t) = t^6 + t^5 + 1$ (representado em binário por $1100001$) e $s_2(t) = t^6 + t^4 + t^3 + t + 1$ ($1011011$). Para estabelecer o caminho $s_1 \rightarrow s_2$ com políticas específicas de enfileiramento em cada salto, o Controlador aplica o CRT polinomial (Equação~\ref{eq:crt_spolka}) e obtém o rótulo $R(t) = 110100011110$, associando-o à respectiva chave de classificação (como $\text{DSCP} = 46$, VLAN ou prefixo IP) na tabela de fluxo da borda de ingresso.
-
-\begin{figure}[!htb]
-    \centering
-    \caption{Processamento sem estado (\textit{stateless}) e extração simultânea de porta e fila nos comutadores de núcleo do \nome.}
-    \includegraphics[width=\textwidth]{figuras/fig_arq2_nucleo.pdf}
-    \captionsetup{justification=centering}
-    \fonte{Elaborado pelo autor (2026).}
-    \label{fig:spolka_nucleo}
-\end{figure}
-
-O detalhamento da operação executada internamente nos nós intermediários é ilustrado na Figura~\ref{fig:spolka_nucleo}. Quando o pacote alcança o primeiro nó de núcleo ($s_1$), o comutador executa a divisão polinomial em $GF(2)$ (via CRC) entre o rótulo imutável $R(t) = 110100011110$ e seu identificador local $s_1(t) = 1100001$ (Equação~\ref{eq:mod_spolka}), extraindo o resto $o_1(t) = 000000011001$. Na decomposição desse resultado, os bits mais significativos (\portID\ $= 3$, ou $011$) instruem o plano de dados a encaminhar o pacote pela porta física 3, ao passo que os bits menos significativos (\qID\ $= 1$, ou $001$) direcionam o pacote à fila 1 daquela interface. De maneira análoga e independente, ao chegar ao nó subsequente ($s_2$), o mesmo rótulo $R(t)$ é dividido por $s_2(t) = 1011011$, resultando em $o_2(t) = 000000100001$, o que determina o encaminhamento pela porta física 4 (\portID\ $= 4$) e o enfileiramento na fila 1 (\qID\ $= 1$), sem qualquer consulta a tabelas de fluxo. Por fim, o switch de borda de egresso remove o cabeçalho do \routeID\ e entrega o pacote original ao destino.
-
-
-
 % ==============================================================================
-\section{Formato do Cabeçalho e Decodificação no Plano de Dados}
-\label{sec:formato_cabecalho}
-
-Para viabilizar a operação independente de protocolo em comutadores programáveis, o cabeçalho do \nome é inserido imediatamente após o cabeçalho Ethernet padrão, sendo identificado por um valor específico no campo \textit{EtherType}\footnote{Por se tratar de um protocolo experimental, o identificador de \textit{EtherType} utilizado pelo \nome\ é definido arbitrariamente para fins de prototipação, não possuindo registro formal junto ao IEEE (\textit{Institute of Electrical and Electronics Engineers}). Nos ambientes de experimentação e testes em laboratório deste trabalho, adotou-se o valor \texttt{0x1234}.} que sinaliza aos nós intermediários a presença do rótulo de roteamento na origem. Diferentemente das abordagens baseadas em empilhamento de segmentos, o cabeçalho do \nome possui comprimento fixo determinado pelo diâmetro máximo da rede e pelo grau dos polinômios geradores adotados.
-
-
-Seguindo a análise de escalabilidade do RNS polinomial \cite{dominicini2020}, o tamanho em bits do campo \routeID é dado pelo produto entre o número máximo de saltos suportados na topologia ($H_{\max}$) e o grau $r$ dos polinômios irredutíveis utilizados (tipicamente $r = 16$ bits para unidades CRC-16, o que suporta até $4.080$ nós de núcleo distintos). Para fins de dimensionamento de referência e suporte a redes de trânsito ou WANs, adotou-se inicialmente como caso-base o valor de $H_{\max} = 10$ saltos com polinômios de grau $r = 16$, resultando em um identificador \texttt{routeID} de 160 bits (20 bytes). Ressalta-se, contudo, que a formulação matemática do \textit{SPolKA} é flexível e independente de um tamanho fixo universal: o comprimento do cabeçalho pode ser ajustado conforme as restrições de cada domínio de rede. 
-
-Essa flexibilidade é explorada empiricamente neste trabalho: enquanto a implementação em contêineres com eBPF/XDP adota uma configuração compacta de 64 bits (8 bytes, com $r = 6$) para otimizar a sobrecarga de MTU em redes locais e de centros de dados, nos ambientes P4 e de hardware comercial adota-se o dimensionamento de referência de 160 bits ($r = 16$).
-
-Tomando como base este dimensionamento de referência em P4, a decodificação no plano de dados exige uma estratégia algorítmica específica. Como os comutadores programáveis baseados na arquitetura PISA (\textit{Protocol Independent Switch Architecture}) e na linguagem P4 não dispõem de instruções nativas para divisão polinomial arbitrária com operandos variáveis, a obtenção do resíduo $o_i(t) = R(t) \bmod s_i(t)$ é reformulada algebricamente para explorar as unidades de cálculo de CRC em hardware. 
-
-Decompondo o polinômio $R(t)$ de $160$ bits em uma parcela superior de $144$ bits deslocada à esquerda ($D(t) \cdot t^{16}$) e um termo independente correspondente aos $16$ bits menos significativos ($\text{dif}(t)$), a operação de módulo em $GF(2)$ reduz-se a: 
-
+\section{Plano de Dados}
+\label{sec:formato_cabecalho} Enquanto a síntese polinomial ocorre centralizadamente no plano de controle, o plano de dados dos comutadores de núcleo opera de forma estritamente sem estados (\textit{stateless}), dispensando tabelas de fluxo e reescrita de cabeçalhos.
+\subsection{Dimensionamento e Estrutura do Cabeçalho}
+\label{subsec:dimensionamento_cabecalho} O cabeçalho do \nome\ é encapsulado imediatamente após o cabeçalho Ethernet sob o \textit{EtherType} experimental \texttt{0x1234}. O comprimento total do campo \routeID\ ($L$) é constante ao longo de todo o trajeto e segue o dimensionamento do RNS polinomial \cite{dominicini2020}:
 \begin{equation}
-\label{eq:crc_decomposicao}
-o_i(t) = \left\langle D(t) \cdot t^{16} \right\rangle_{s_i(t)} \oplus \text{dif}(t)
+\label{eq:dimensionamento_cabecalho} L = H_{\max} \cdot r
+\end{equation} onde $H_{\max}$ é o diâmetro máximo da rota em saltos e $r$ é o grau dos polinômios geradores locais dos comutadores. Para compatibilidade com os blocos nativos de CRC-16 de equipamentos comerciais e emuladores P4, o dimensionamento de referência adota $H_{\max} = 10$ e $r = 16$, resultando em um cabeçalho de 160 bits (20 bytes). Alternativamente, em domínios locais sob eBPF/XDP, adota-se a parametrização compacta de 64 bits (8 bytes com $r = 6$), demonstrando a flexibilidade da arquitetura.
+\subsection{Decodificação Acelerada por Hardware de CRC}
+\label{subsec:decodificacao_hardware} No núcleo da rede, cada comutador $i$ precisa extrair localmente seu vetor de ação resolvendo a operação de resto:
+\begin{equation}
+\label{eq:mod_direto} o_i(t) = R(t) \bmod s_i(t)
+\end{equation} Como os processadores de pacotes não dispõem de circuitos nativos para divisão euclidiana de operandos longos e variáveis, o \nome\ aproveita os motores de hardware de CRC existentes nos comutadores \cite{dominicini2020}. Como um bloco padrão de CRC-$r$ multiplica a entrada por $t^r$ antes de computar o resto ($\text{CRC}_r(D) = \langle D(t) \cdot t^r \rangle_{s_i(t)}$), decompõe-se o rótulo $R(t)$ de $L$ bits em duas parcelas:
+\begin{equation}
+\label{eq:decomposicao_polinomial} R(t) = \big(D(t) \cdot t^r\big) \oplus \text{dif}(t)
+\end{equation} onde $D(t) = R(t) \gg r$ isola os $L - r$ bits superiores e $\text{dif}(t) = R(t) \bmod 2^r$ retém os $r$ bits inferiores. Aplicando o módulo $s_i(t)$ e considerando que $\text{grau}(\text{dif}) < r$, a divisão reduz-se à execução em ciclo único:
+\begin{equation}
+\label{eq:calculo_final_spolka} o_i(t) = \text{CRC}_r(D(t), s_i(t)) \oplus \text{dif}(t)
 \end{equation}
 
-onde o operador $\oplus$ representa a adição modular bit a bit (\texttt{XOR}) e o termo $\langle D(t) \cdot t^{16} \rangle_{s_i(t)}$ é computado diretamente em um único ciclo pelo bloco externo de \textit{hash} CRC-16 configurado com o polinômio gerador $s_i(t)$ do respectivo nó.
+
+\subsection{Fatiamento de Bits (\textit{Bit-Slicing}) e Encaminhamento}
+\label{subsec:fluxo_bitslicing}
+
+Uma vez obtido o vetor de bits $o_i(t)$, a ação de encaminhamento e seleção de QoS é executada por fatiamento de bits (\textit{bit-slicing}) em nível de registradores, conforme esquematizado na Figura~\ref{fig:decodificacao_spolka} e formalizado no Algoritmo~\ref{alg:decodificacao_spolka}:
+\begin{itemize}
+    \item \textbf{Porta Física (\portID):} extraída dos bits intermediários ($o_i(t)[(w_{\text{qid}} + w_{\text{port}} - 1) \dots w_{\text{qid}}]$), selecionando a interface de egresso;
+    \item \textbf{Fila de Serviço (\qID):} extraída diretamente dos bits menos significativos ($o_i(t)[(w_{\text{qid}} - 1) \dots 0]$), instruindo o Gerenciador de Tráfego a alocar o pacote na fila correspondente.
+\end{itemize}
 
 \begin{figure}[htb]
     \centering
@@ -160,10 +137,6 @@ onde o operador $\oplus$ representa a adição modular bit a bit (\texttt{XOR}) 
     \label{fig:decodificacao_spolka}
 \end{figure}
 
-O fluxo lógico completo dessa decodificação aritmética no pipeline de ingresso de um comutador de núcleo é ilustrado na Figura~\ref{fig:decodificacao_spolka} e formalizado passo a passo no Algoritmo~\ref{alg:decodificacao_spolka} (cuja concretização em linguagem P4 é detalhada no Capítulo~\ref{chap:prototipos}). Inicialmente, o cabeçalho de $L$ bits (\texttt{routeID}) é particionado por meio de um deslocamento lógico de $r$ bits à direita para isolar os $L - r$ bits mais significativos (\texttt{ndata}, Etapa 1) e de uma operação modular para extrair os $r$ bits menos significativos (\texttt{dif}, Etapa 2). Em seguida, o motor de CRC calcula o resto polinomial \texttt{nresult} utilizando o \nodeID local $s_i(t)$ como polinômio gerador (Etapa 3), o qual é combinado via operação \texttt{XOR} ($\oplus$) com \texttt{dif} para reconstituir o polinômio de saída $o_i(t)$ (Etapa 4).
-
-Por fim, aplica-se o fatiamento de bits (\textit{bit-slicing}) sobre $o_i(t)$ (Etapa 5): considerando o dimensionamento de referência de $16$ bits com uma palavra de controle útil de $12$ bits (bits $[15:12]$ reservados para expansões futuras), os $w_{\text{port}} = 9$ bits intermediários ($o_i(t)[11:3]$) definem o identificador da porta física de saída (\portID, suportando até $512$ portas por comutador), enquanto os $w_{\text{qid}} = 3$ bits menos significativos ($o_i(t)[2:0]$) especificam o identificador da fila de serviço (\qID, endereçando até $8$ filas distintas por interface). No exemplo da Figura~\ref{fig:decodificacao_spolka}, para o nó $S_1$ com $o_1(t) = 000000011001$, a extração resulta em $\texttt{portID} = 3$ e $\texttt{qID} = 1$, direcionando o pacote à fila prioritária $1$ da porta física $3$.
-
 \begin{algorithm}[htb]
     \caption{Decodificação aritmética do SPolKA e fatiamento conjunto de porta e fila.}
     \label{alg:decodificacao_spolka}
@@ -172,57 +145,95 @@ Por fim, aplica-se o fatiamento de bits (\textit{bit-slicing}) sobre $o_i(t)$ (E
     \BlankLine
     \tcp{Etapa 1: Particionamento dos bits mais significativos}
     $\text{ndata} \leftarrow R(t) \gg r$\;
-    
     \tcp{Etapa 2: Extração dos bits menos significativos (termo independente)}
     $\text{dif} \leftarrow R(t) \bmod 2^r$ \tcp*{$r$ bits inferiores}
-    
     \tcp{Etapa 3: Cálculo do resto polinomial acelerado via motor de CRC}
     $\text{nresult} \leftarrow \text{CRC}_r(\text{ndata}, s_i(t))$\;
-    
     \tcp{Etapa 4: Reconstituição do resíduo polinomial exato em GF(2)}
     $o_i(t) \leftarrow \text{nresult} \oplus \text{dif}$\;
-    
     \tcp{Etapa 5: Fatiamento de bits (bit-slicing) do resíduo $o_i(t)$}
     $\text{qID} \leftarrow o_i(t)[(w_{\text{qid}} - 1) \dots 0]$\;
     $\text{portID} \leftarrow o_i(t)[(w_{\text{qid}} + w_{\text{port}} - 1) \dots w_{\text{qid}}]$\;
-    
     \Retorna{$\text{portID}, \text{qID}$}\;
 \end{algorithm}
 
-% ==============================================================================
-\section{Escalonamento Programável e Gerenciamento de Tráfego}
-\label{sec:traffic_manager}
-
-A decodificação simultânea do \portID e do \qID no pipeline de ingresso somente se traduz em isolamento efetivo de QoS quando acoplada a um mecanismo de enfileiramento capaz de impor garantias de largura de banda e evitar a inanição (\textit{starvation}) de fluxos menos prioritários. Enquanto switches de hardware comerciais (como a família Intel Tofino) dispõem de gerenciadores de tráfego nativos configuráveis com algoritmos ponderados, e sistemas operacionais como o Linux oferecem disciplinas de enfileiramento nativas no subsistema \textit{Traffic Control} (\texttt{tc}), ambientes de emulação programável como o \textit{Behavioral Model version 2} (BMv2) implementam originalmente apenas escalonamento por prioridade estrita, no qual filas de menor precedência podem ser completamente bloqueadas sob condições de saturação.
-
-Para superar essa limitação do escalonador nativo do BMv2 e alinhar o comportamento do plano de dados ao requisito \textbf{RF04}, a arquitetura do \nome integra um Gerenciador de Tráfego (\textit{Traffic Manager} -- TM) programável acoplado ao final do pipeline de \textit{Ingress}, conforme ilustrado na Figura~\ref{fig:traffic_manager}. Essa solução baseia-se na implementação de referência de escalonadores baseados em classificação em P4 proposta por \textcite{Elbediwy2025}, cujo código-fonte original, por ter sido concebido especificamente para o cenário de avaliação de seu próprio laboratório, apresentava acoplamento rígido às estruturas de cabeçalho e às condições experimentais daquele ambiente. No âmbito deste trabalho, o código em C++ da extensão externa (\textit{extern} \texttt{my\_scheduler}) foi refatorado e generalizado para operar de forma agnóstica aos protocolos encapsulados, permitindo que o algoritmo \textit{Weighted Deficit Round-Robin} (WDRR) seja aplicado a qualquer fluxo de tráfego interceptado após a execução da ação \texttt{srcRoute\_nhop()}.
-
 \begin{figure}[!htb]
     \centering
-    \caption{Arquitetura interna do Gerenciador de Tráfego (\textit{Traffic Manager}) programável com escalonamento WDRR e \textit{shaping} por interface.}
-    \includegraphics[width=\textwidth]{figuras/fig_b_traffic_manager.pdf}
+    \caption{Processamento sem estado (\textit{stateless}) e extração simultânea de porta e fila nos comutadores de núcleo do \nome.}
+    \includegraphics[width=\textwidth]{figuras/fig_arq2_nucleo.pdf}
     \captionsetup{justification=centering}
     \fonte{Elaborado pelo autor (2026).}
-    \label{fig:traffic_manager}
+    \label{fig:spolka_nucleo}
 \end{figure}
 
-O ciclo de enfileiramento e transmissão no \textit{Traffic Manager} ocorre em cinco etapas coordenadas, destacadas na Figura~\ref{fig:traffic_manager}:
-\begin{enumerate}
-    
-    \item \textbf{Transferência do Descritor e Armazenamento em Buffer:} Ao concluir o processamento de \textit{Ingress}, o pacote completo (\textit{payload} e cabeçalhos) é armazenado em um buffer compartilhado indexado por um ponteiro único (\texttt{packet\_map[pkt\_ptr]}), enquanto um descritor compacto contendo o ponteiro (\texttt{pkt\_ptr}), a porta de destino (\texttt{portID}), o identificador da fila (\texttt{qID}) e o tamanho do quadro em bytes é repassado ao módulo escalonador.
-    \item \textbf{Demultiplexação por Porta e Fila:} Com base no par $(\texttt{portID}, \texttt{qID})$ decodificado a partir do \texttt{routeID}, o descritor é inserido na estrutura de filas correspondente à interface física de saída (por exemplo, Porta $3$, Fila $1$ para \texttt{qID = 001} ou Fila $2$ para \texttt{qID = 010}). Cada interface física mantém até $8$ filas lógicas isoladas, suportando tanto fatias com reservas garantidas quanto fatias de melhor esforço (\texttt{qID = 111}).
-    \item \textbf{Escalonamento Ponderado via WDRR:} Para arbitrar a ordem de serviço entre as filas ativas de uma mesma porta sem incorrer em inanição, emprega-se o algoritmo \textit{Weighted Deficit Round-Robin} (WDRR). A cada rodada, cada fila não vazia recebe um crédito (\textit{quantum}) em bytes proporcional ao peso da fatia configurada (por exemplo, $10.500\,\text{B}$ para a Fila $1$ com reserva de $70\%$ e $4.500\,\text{B}$ para a Fila $2$ com reserva de $30\%$). Um pacote somente é desenfileirado se o seu tamanho em bytes for inferior ou igual ao déficit acumulado da respectiva fila; caso contrário, o saldo remanescente é preservado para a rodada subsequente. Além de assegurar o isolamento estrito sob congestionamento, o WDRR permite que uma fatia utilize a banda ociosa de filas inativas, maximizando a eficiência estatística do enlace.
-    \item \textbf{Modelagem de Taxa (\textit{Shaping}):} Os descritores selecionados pelo escalonador WDRR passam por um regulador baseado em balde de fichas (\textit{token bucket shaper}), responsável por limitar a taxa de transmissão agregada à capacidade nominal do enlace físico e absorver micro-rajadas de tráfego.
-    \item \textbf{Recuperação e Transmissão no Egresso:} Uma vez autorizado pelo \textit{shaper}, o descritor libera o ponteiro \texttt{pkt\_ptr}, permitindo que o pacote original seja recuperado do \texttt{packet\_map}, processado pelo pipeline de \textit{Egress} e pelo \textit{Deparser}, e finalmente transmitido pela interface física de saída.
-\end{enumerate}
+% \noindent\textbf{\textit{Trade-off} no Orçamento de Bits do Resíduo:}
+É fundamental destacar que a partição entre $w_{\text{port}}$ e $w_{\text{qid}}$ estabelece um compromisso de projeto (\textit{trade-off}) intrínseco à álgebra em $GF(2)$. Como a condição de congruência euclidiana impõe estritamente que $\text{grau}(o_i) < \text{grau}(s_i) = r$, o número total de bits disponíveis para a composição do resíduo é limitado pelo grau $r$ do polinômio gerador local:
+    \begin{equation}
+        \label{eq:tradeoff_bits}
+        w_{\text{port}} + w_{\text{qid}} \le r
+    \end{equation}
+
+Consequentemente, a alocação de bits constitui um jogo de soma zero no orçamento local do resíduo: quanto maior a quantidade de bits reservada para granularidade de filas de serviço ($w_{\text{qid}}$), menor será o espaço remanescente para o endereçamento de portas físicas ($w_{\text{port}}$), e vice-versa.
+
+No dimensionamento de referência adotado para switches P4 com $r = 16$ (utilizando uma palavra útil de 12 bits):
+\begin{itemize}
+    \item Reservando-se $w_{\text{qid}} = 3$ bits, suportam-se até $2^3 = 8$ filas de serviço por interface, restando $w_{\text{port}} = 9$ bits para a identificação de até $2^9 = 512$ portas físicas por comutador;
+    \item Caso uma aplicação de centro de dados demande maior granularidade de QoS com 16 filas ($w_{\text{qid}} = 4$ bits), o suporte a interfaces reduzir-se-ia a $w_{\text{port}} = 8$ bits (até 256 portas físicas);
+    \item Em contrapartida, em cenários com cabeçalhos compactos como no Protótipo~3 em eBPF/XDP ($r = 6$), o orçamento total de 6 bits impõe uma divisão balanceada estrita (e.g., $w_{\text{port}} = 3$ bits para 8 interfaces e $w_{\text{qid}} = 3$ bits para 8 filas).
+\end{itemize}
+
 
 % ==============================================================================
-\section{Implementação da proposta}
-\label{sec:migracao_agil}
 
-% Uma das principais vantagens arquiteturais do \nome\ frente aos modelos tradicionais de engenharia de tráfego e fatiamento (tais como MPLS-TE, RSVP-TE ou DiffServ acoplado a roteamento hop-by-hop) reside na agilidade de reconfiguração e na ausência de tempo de convergência no núcleo da rede.
-
-% Em cenários operacionais dinâmicos --- como a chegada repentina de tráfego concorrente em um enlace compartilhado, a degradação de métricas de latência ou a necessidade de promover uma fatia para uma classe de serviço superior ---, a modificação das garantias de QoS no \nome\
+\section{Mecanismos de Enfileiramento e Gerenciamento de Tráfego}
+\label{sec:gerenciamento_trafego} A decodificação simultânea do identificador da interface física de saída (\portID) e do identificador de fila (\qID) no plano de dados do \nome\ fornece as primitivas necessárias para que a rede execute o isolamento de fatias sem consultar tabelas no núcleo (\textbf{RF02}). Contudo, o isolamento efetivo de largura de banda e a prevenção contra a inanição (\textit{starvation}) de classes secundárias (\textbf{RF04}) dependem da disciplina de escalonamento pré-configurada na interface física pelo administrador da rede. Ressalta-se que a arquitetura \nome\ é \textbf{agnóstica ao algoritmo de escalonamento} do Gerenciador de Tráfego (\textit{Traffic Manager} -- TM). O papel do \nome\ restringe-se a transportar e decodificar em taxa de linha o seletor \qID\ de comprimento fixo. Uma vez extraído via \textit{bit-slicing}, esse valor atua puramente como um metadado local de enfileiramento (e.g., campo \texttt{standard\_metadata.priority} em P4 ou \texttt{skb->priority} no Linux), delegando a arbitragem temporal de transmissão ao subsistema de filas nativo suportado pelo equipamento (como ASICs comerciais, comutadores P4 ou o subsistema \textit{Traffic Control} do Linux).
 
 
-Para validar empiricamente os requisitos levantados e comprovar a eficácia da arquitetura \nome\ sob condições controladas e realistas, foram desenvolvidos dois protótipos complementares: (i) um ambiente emulado baseado em P4/BMv2, estendido com o gerenciador de tráfego programável com escalonamento ponderado (WDRR); e (ii) uma topologia virtualizada em \textit{Containerlab} sobre contêineres, na qual o processamento de pacotes do \nome\ é executado em eBPF/XDP integrado ao subsistema nativo de controle de tráfego (\texttt{tc}) do \textit{kernel} Linux. O Capítulo~\ref{chap:prototipos} detalha a implementação técnica desses protótipos, abrangendo a programação dos planos de dados, a configuração dos escalonadores e a orquestração do plano de controle.%, bem como apresenta a metodologia experimental e a análise dos resultados obtidos em termos de isolamento de largura de banda, latência e agilidade na migração de fluxos.
+\subsection{Exemplo de Arbitragem Temporal via Escalonamento Ponderado}
+\label{subsec:exemplo_tm} Para ilustrar como o \qID\ decodificado interage com uma disciplina conservadora de trabalho capaz de garantir cotas mínimas de capacidade e evitar a inanição (\textbf{RF04}), a Figura~\ref{fig:traffic_manager} exemplifica o processamento de pacotes em uma interface de egresso operando sob o algoritmo \textit{Weighted Deficit Round-Robin} (WDRR).
+\begin{figure}[!htb]
+\centering
+\caption{Exemplo de interação entre o identificador \qID\ e o Gerenciador de Tráfego (\textit{Traffic Manager}) sob escalonamento ponderado WDRR.}
+\includegraphics[width=\textwidth]{figuras/fig_b_traffic_manager (2).pdf}
+\captionsetup{justification=centering}
+\fonte{Elaborado pelo autor (2026).}
+\label{fig:traffic_manager}
+\end{figure} Nesse fluxo de referência, o tratamento do tráfego na interface física de saída organiza-se em cinco etapas sequenciais:
+\begin{enumerate}
+\item \textbf{Bufferização e Geração de Descritor:} Concluído o pipeline de ingresso (\textit{Ingress}), o pacote é armazenado no \textit{buffer} de memória compartilhada da interface, e um descritor contendo a porta física (\portID), o seletor da fila (\qID) e o tamanho do quadro é repassado ao módulo gerenciador de tráfego;
+\item \textbf{Alocação na Fila de Serviço:} O descritor é direcionado à fila lógica indicada pelo \qID\ na interface de egresso selecionada pelo \portID. O administrador da rede pré-configura a quantidade de filas e as cotas contratuais de cada fatia (por exemplo, reservando filas para classes prioritárias e filas para tráfego de melhor esforço);
+\item \textbf{Arbitragem por Créditos de Déficit (WDRR):} O escalonador atende ciclicamente as filas ativas. A cada rodada, cada fila recebe um crédito em bytes (\textit{quantum}) proporcional ao peso estipulado pelo operador. Um pacote só é liberado para transmissão se seu tamanho for inferior ou igual ao déficit acumulado da fila, o que impede que fluxos agressivos monopolizem a capacidade do enlace e causem a inanição das demais fatias;
+\item \textbf{Regulação de Taxa (\textit{Shaping}):} Os descritores arbitrados passam por um conformador (\textit{token bucket}), que alinha a vazão agregada à taxa nominal do enlace físico e suaviza surtos instantâneos de tráfego;
+\item \textbf{Emissão no Meio Físico:} Autorizado pelo conformador, o descritor comanda o resgate do pacote original no \textit{buffer}, o qual é submetido ao pipeline de egresso (\textit{Egress}) e transmitido pelo \textit{Deparser} na interface física.
+\end{enumerate}
+
+
+\subsection{Modelo Conceitual de Classes e Políticas de Serviço}
+\label{subsec:modelo_qos} Como o comutador de núcleo não mantém estados por fluxo, o valor numérico de \qID\ atua como uma chave seletora agnóstica de tecnologia. A Tabela~\ref{tab:modelo_qos_spolka} formaliza um exemplo de como as intenções de SLA definidas na camada de serviço são mapeadas nas filas locais pré-configuradas pelo administrador da infraestrutura.
+\begin{table}[!htb]
+\centering
+\caption{Modelo conceitual de mapeamento entre classes de serviço, identificadores de fila (\qID) e disciplinas de enfileiramento configuradas nos ativos.}
+\label{tab:modelo_qos_spolka}
+\small
+\begin{tabular}{p{2.4cm}p{3.2cm}cp{3.4cm}p{3.8cm}} \hline
+\textbf{Classe Conceitual} & \textbf{Requisito de SLA e Perfil} & \textbf{\textit{qID}} & \textbf{Disciplina de Escalonamento Suportada} & \textbf{Garantia Fornecida pelo Plano de Dados} \\
+\hline
+\textbf{Crítica / Tempo Real} & Latência determinística ultrabaixa e fluxo com taxa controlada. & \texttt{001} & Prioridade Estrita (\textit{Strict Priority} -- SP) & Drenagem imediata sem retardo de enfileiramento; isolamento estrito contra rajadas. \\
+\textbf{Sinalização de Rede} & Baixa perda e tráfego interativo leve. & \texttt{010} & Prioridade Estrita ou WDRR com alto crédito & Proteção contra perda e baixa dispersão temporal (\textit{jitter}). \\
+\textbf{Vazão Garantida} & Alta taxa contínua com tolerância moderada a atrasos. & \texttt{011} & Escalonador Ponderado (\textit{WDRR} com peso elevado) & Cota garantida de largura de banda mesmo sob saturação do enlace físico. \\
+\textbf{Tráfego Elástico} & Transferências adaptativas ao canal (TCP elástico). & \texttt{100} & Escalonador Ponderado (\textit{WDRR} com peso balanceado) & Partição justa de capacidade sem risco de inanição mútua. \\
+\textbf{Melhor Esforço (\textit{Best Effort})} & Sem garantias temporais ou contratuais de entrega. & \texttt{111} & Fila compartilhada ou resíduo de capacidade & Aproveitamento exclusivo da capacidade ociosa deixada pelas classes superiores. \\
+\hline
+\end{tabular}
+\fonte{Elaborado pelo autor (2026).}
+\end{table} A Tabela~\ref{tab:modelo_qos_spolka} evidencia a separação de responsabilidades: o \nome\ assegura o direcionamento determinístico e sem estado do pacote até a fila correspondente ao seu SLA, enquanto a implementação física do ativo (seja via WDRR em software no BMv2, filas com prioridade estrita em ASICs Tofino ou disciplinas \texttt{drr}/\texttt{htb} no Linux \textit{tc}) encarrega-se da execução da política contratada.
+
+% ==============================================================================
+\section{Reconfiguração Dinâmica e Migração Ágil de Fatias}
+\label{sec:reconfiguracao_dinamica} Em redes cientes de caminho, a ocorrência de congestionamentos localizados, falhas de enlace ou renegociações dinâmicas de SLA exige a rápida adaptação das rotas e das prioridades de tráfego (\textbf{RF05}). No paradigma tradicional baseado em estados distribuídos, essa reconfiguração demanda sinalização e atualização transiente de tabelas em múltiplos comutadores intermediários, gerando sobrecarga no plano de controle e latência de convergência. No \nome, a completa ausência de estados de fluxo no núcleo (\textit{core stateless}) simplifica a reconfiguração dinâmica, que opera segundo o modelo em quatro fases estruturado a seguir:
+\begin{enumerate}
+\item \textbf{Detecção e Decisão no Plano de Controle:} O Controlador detecta a necessidade de alteração (por telemetria, monitoramento de enlaces ou requisição da camada de aplicação) e determina a nova trajetória física, as novas filas por salto ou ambas;
+\item \textbf{Síntese Polinomial Instantânea:} O Controlador estabelece o novo conjunto de resíduos $o'_i(t) = \text{portID}'_i \parallel \text{qID}'_i$ para os nós do percurso e calcula, por meio do Teorema Chinês dos Restos (CRT, Equação~\ref{eq:crt_spolka}), um novo identificador global $R'(t)$;
+\item \textbf{Atualização Localizada na Borda:} O novo rótulo $R'(t)$ é instalado ativamente em uma única regra de correspondência (\textit{match-action}) exclusivamente no comutador de borda de ingresso onde o fluxo é classificado;
+\item \textbf{Migração Atômica no Plano de Dados:} A partir do instante em que a regra de borda é atualizada, os pacotes subsequentes passam a carregar o novo $R'(t)$. Ao alcançarem os nós de núcleo, as operações de módulo $\langle R'(t) \rangle_{s_i(t)}$ redirecionam imediatamente o tráfego para os novos enlaces e/ou novas filas de serviço em taxa de linha.
+\end{enumerate} Como os comutadores de núcleo não armazenam tabelas de fatias nem mantêm contexto por fluxo, a transição ocorre sem inconsistências de roteamento, com convergência imediata e sem sobrecarga de controle no núcleo da rede. Para comprovar a viabilidade técnica e avaliar o desempenho do \nome\ sob diferentes tecnologias de planos de dados programáveis, o Capítulo~\ref{chap:prototipos} detalha os três protótipos experimentais desenvolvidos nesta pesquisa, abrangendo hardware programável (Intel Tofino), emulação P4 (BMv2) e aceleração no \textit{kernel} Linux (eBPF/XDP).
